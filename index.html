@@ -29,13 +29,14 @@ textarea{resize:vertical}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 h2{font-size:19px;margin:22px 0 6px}
 .regel{display:grid;grid-template-columns:54px 1fr 82px 42px;gap:6px;margin-bottom:6px}
-.regel select{min-width:0;border:2px solid var(--orange);border-radius:10px;background:var(--card);font:inherit}
+.regel select{min-width:0;border:2px solid var(--line);border-radius:10px;background:var(--card);font:inherit}.regel select.open{border-color:var(--orange)}
 .regel button{padding:0;border-color:var(--line)}
 .kopje{font-size:13px;color:var(--mute);margin:0 0 2px}
 .check{display:flex;gap:10px;align-items:center;font-weight:400}.check input{width:22px;height:22px}
 table{width:100%;border-collapse:collapse;background:var(--card);border-radius:10px;font-variant-numeric:tabular-nums}
 td{padding:6px 12px}td+td{text-align:right;white-space:nowrap}
-tr:last-child{font-weight:800;font-size:20px;border-top:2px solid var(--navy)}
+.streep td+td{text-decoration:line-through;color:var(--mute)}.voordeel{color:#1c7c46;font-weight:700}
+tr.totaal{font-weight:800;font-size:20px;border-top:2px solid var(--navy)}
 .donker{background:var(--navy);color:#fff;margin:18px 0 10px;font-size:19px}
 .melding{border-radius:10px;padding:12px;background:var(--card);border-left:6px solid var(--orange);overflow-wrap:anywhere}
 .melding:empty{display:none}
@@ -71,6 +72,7 @@ summary{cursor:pointer;font-weight:700}
     <label for="bedrag">Afgesproken totaal incl. btw (leeg = berekenen)</label><input id="bedrag" inputmode="decimal">
     <h2>Berekening</h2>
     <table><tbody id="som"></tbody></table>
+    <p class="melding" id="intern" role="status"></p>
     <button class="donker" id="verstuur" type="submit">Gecontroleerd, verstuur</button>
   </form>
   <p class="melding" id="melding" role="status"></p>
@@ -110,40 +112,55 @@ async function laadCatalogus() {
 
 function reken() {
   const s = bereken({uren:$('uren').value, regels, klein:$('klein').checked, afgesproken:$('bedrag').value}, inst);
-  const vast = num($('bedrag').value) > 0;
-  const rijen = vast ? [['Afgesproken, excl. btw', s.excl]] : [
-    [`Arbeid (${$('uren').value||0} uur × ${euro(inst.uurtarief)})`, s.arbeid], ['Onderdelen', s.materiaal],
-    ['Voorrijkosten en klein materiaal', s.overig], ['Subtotaal excl. btw', s.excl]];
-  $('som').replaceChildren(...[...rijen, [`Btw ${inst.btw}%`, s.btw], ['Totaal', s.incl]].map(([a,b]) => {
-    const tr = document.createElement('tr'); tr.innerHTML = '<td></td><td></td>';
-    tr.cells[0].textContent = a; tr.cells[1].textContent = euro(b); return tr;
-  }));
+  const rij = (naam, bedrag, soort='') => {
+    const tr = document.createElement('tr'); tr.className = soort; tr.innerHTML = '<td></td><td></td>';
+    tr.cells[0].textContent = naam; tr.cells[1].textContent = bedrag; return tr;
+  };
+  const korting = s.vast && s.voordeel > 0;
+  $('som').replaceChildren(
+    rij(`Arbeid (${$('uren').value||0} uur × ${euro(inst.uurtarief)})`, euro(s.arbeid)), rij('Onderdelen', euro(s.materiaal)),
+    rij('Voorrijkosten en klein materiaal', euro(s.overig)),
+    ...(s.vast ? [rij('Normale prijs incl. btw', euro(s.vol), korting ? 'streep' : '')] : []),
+    ...(korting ? [rij('Voordeel klant', '− ' + euro(s.voordeel), 'voordeel')] : []),
+    rij(s.vast ? 'Afgesproken, excl. btw' : 'Subtotaal excl. btw', euro(s.excl)), rij(`Btw ${inst.btw}%`, euro(s.btw)),
+    rij(s.vast ? 'Te betalen' : 'Totaal', euro(s.incl), 'totaal'));
+  meld(!s.vast || !s.voordeel ? '' : s.voordeel > 0
+    ? `Alleen voor jou: je loopt ${euro(s.misgelopen)} omzet mis (excl. btw).`
+    : `Alleen voor jou: de afspraak ligt ${euro(-s.misgelopen)} (excl. btw) boven de normale prijs.`, '', 'intern');
 }
 
 function toonRegels() {
   $('regels').replaceChildren(...regels.map((r, i) => {
     const div = document.createElement('div'); div.className = 'regel';
-    for (const [k, label] of [['aantal','Aantal'],['naam','Omschrijving'],['prijs','Prijs excl. btw']]) {
-      if (k === 'naam' && r.keuzes) {
-        const kies = document.createElement('select'); kies.id = k + i; kies.setAttribute('aria-label', 'Type');
-        kies.add(new Option('Kies type ' + r.naam + '…', ''));
-        producten.filter(p => r.keuzes.includes(p.id)).forEach(p => kies.add(new Option(p.naam + ' (' + euro(p.prijs) + ')', p.id)));
-        kies.value = r.id;
-        kies.onchange = () => {
-          const p = producten.find(x => x.id === kies.value);
-          r.id = p ? p.id : ''; r.prijs = p ? p.prijs : ''; zelf.add('regels'); toonRegels(); reken();
-        };
-        div.append(kies); continue;
-      }
+    const veld = (k, label) => {
       const inp = document.createElement('input');
       inp.id = k + i; inp.setAttribute('aria-label', label); if (k !== 'naam') inp.inputMode = 'decimal';
       inp.value = typeof r[k] === 'number' ? nl(r[k]) : r[k];
-      inp.oninput = () => { r[k] = inp.value; if (k === 'naam') r.id = ''; zelf.add('regels'); reken(); };
-      div.append(inp);
+      inp.oninput = () => { r[k] = inp.value; zelf.add('regels'); reken(); };
+      return inp;
+    };
+    let naam;
+    if (r.vrij) naam = veld('naam', 'Omschrijving');
+    else {
+      naam = document.createElement('select'); naam.id = 'naam' + i; naam.setAttribute('aria-label', 'Product');
+      const open = r.keuzes && !r.id;
+      naam.className = r.id ? '' : 'open';
+      naam.add(new Option(open ? 'Kies type ' + r.naam + '…' : 'Kies product…', ''));
+      producten.filter(p => !open || r.keuzes.includes(p.id)).forEach(p => naam.add(new Option(p.naam + ' (' + euro(p.prijs) + ')', p.id)));
+      naam.add(new Option('Anders, zelf typen…', 'anders'));
+      naam.value = r.id;
+      // Een ander product kiezen zet meteen de bijbehorende prijs.
+      naam.onchange = () => {
+        const p = producten.find(x => x.id === naam.value);
+        if (naam.value === 'anders') Object.assign(r, {vrij:true, id:'', naam:'', prijs:'', keuzes:null});
+        else if (p) Object.assign(r, {id:p.id, naam:p.naam, prijs:p.prijs, keuzes:null});
+        else Object.assign(r, {id:'', naam:'', prijs:'', keuzes:null});
+        zelf.add('regels'); toonRegels(); reken();
+      };
     }
     const weg = document.createElement('button'); weg.type = 'button'; weg.textContent = '✕'; weg.setAttribute('aria-label', 'Verwijder regel');
     weg.onclick = () => { regels.splice(i, 1); zelf.add('regels'); toonRegels(); reken(); };
-    div.append(weg); return div;
+    div.append(veld('aantal', 'Aantal'), naam, veld('prijs', 'Prijs excl. btw'), weg); return div;
   }));
 }
 
@@ -151,7 +168,7 @@ function toonRegels() {
 const VELDEN = ['klant','straat','telefoon','email','postcode','huisnummer','werk','uren','bedrag'];
 VELDEN.forEach(v => $(v).addEventListener('input', () => { zelf.add(v); reken(); }));
 $('klein').onchange = () => { zelf.add('klein'); reken(); };
-$('erbij').onclick = () => { regels.push({id:'', naam:'', aantal:1, prijs:'', los:true}); zelf.add('regels'); toonRegels(); };
+$('erbij').onclick = () => { regels.push({id:'', naam:'', aantal:1, prijs:''}); zelf.add('regels'); toonRegels(); };
 function verdeel() {
   const tekst = $('tekst').value, r = ontleed(tekst);
   VELDEN.forEach(v => { if (!zelf.has(v)) $(v).value = r[v]; });
@@ -168,12 +185,12 @@ $('bon').onsubmit = async e => {
   if (!SCRIPT_URL) return meld('Demostand: nog niet gekoppeld aan Google, dus niets verstuurd of afgeboekt.');
   const zonderType = regels.find(r => r.keuzes && !r.id);
   if (zonderType) return meld('Kies eerst het type ' + zonderType.naam + '.', 'fout');
-  const zonderPrijs = regels.find(r => r.naam && r.prijs === '' && !num($('bedrag').value));
+  const zonderPrijs = regels.find(r => r.naam && r.prijs === '');
   if (zonderPrijs) return meld('Vul een prijs in bij "' + zonderPrijs.naam + '".', 'fout');
   $('verstuur').disabled = true; meld('Werkbon wordt gemaakt…');
   try {
     const res = await api({actie:'bon', id:bonId, ...Object.fromEntries(VELDEN.map(v => [v, $(v).value.trim()])),
-      klein:$('klein').checked, regels:regels.filter(r => r.naam).map(r => ({id:r.id, naam:r.keuzes ? producten.find(p => p.id === r.id).naam : r.naam, aantal:num(r.aantal), prijs:num(r.prijs)}))});
+      klein:$('klein').checked, regels:regels.filter(r => r.naam).map(r => ({id:r.id, naam:r.naam, aantal:num(r.aantal), prijs:num(r.prijs)}))});
     meld(`Opgeslagen als ${res.nummer}. ${res.waarschuwing || ''} `, 'goed');
     if (/^https:\/\/drive\.google\.com\//.test(res.pdf||'')) {
       const a = document.createElement('a'); a.href = res.pdf; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open PDF';

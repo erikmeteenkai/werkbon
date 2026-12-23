@@ -108,10 +108,13 @@
     const arbeid = num(uren) * inst.uurtarief;
     const materiaal = regels.reduce((s, r) => s + num(r.aantal) * num(r.prijs), 0);
     const overig = (klein ? inst.kleinmateriaal : 0) + inst.voorrijkosten;
-    let excl = arbeid + materiaal + overig, incl = excl * (1 + inst.btw / 100);
-    if (num(afgesproken)) { incl = num(afgesproken); excl = incl / (1 + inst.btw / 100); }
     const r = n => Math.round(n * 100) / 100;
-    return {arbeid:r(arbeid), materiaal:r(materiaal), overig:r(overig), excl:r(excl), btw:r(incl - excl), incl:r(incl)};
+    // De normale prijs wordt altijd berekend; een afspraak komt daar bovenop.
+    const volExcl = arbeid + materiaal + overig, vol = volExcl * (1 + inst.btw / 100);
+    const vast = num(afgesproken) > 0;
+    const incl = vast ? num(afgesproken) : vol, excl = vast ? incl / (1 + inst.btw / 100) : volExcl;
+    return {arbeid:r(arbeid), materiaal:r(materiaal), overig:r(overig), excl:r(excl), btw:r(incl - excl), incl:r(incl),
+      vast, volExcl:r(volExcl), vol:r(vol), voordeel:r(vol - incl), misgelopen:r(volExcl - excl)};
   }
 
   // "Product mengkraan, prijs 89 euro exclusief btw, voorraad 5"
