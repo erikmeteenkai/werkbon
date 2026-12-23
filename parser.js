@@ -63,6 +63,8 @@
     haal(STRAAT, m => { uit.straat = m[1]; if (m[2] && !uit.huisnummer) uit.huisnummer = m[2]; });
     rest = rest.replace(/(?:aantal )?uren[:]? (?=\d|een|twee|drie|vier|vijf|zes|anderhalf)([\p{L}\d,.]+)/iu, '$1 uur');
     pak('uren', m => nl(num(m[1])));
+    // "er is een bedrag afgesproken van 2500"
+    rest = rest.replace(/(?:er is )?(?:een )?(?:vast )?(?:bedrag |prijs )?(?:afgesproken|bedrag van|prijs van)(?: (?:een )?(?:bedrag|prijs))?(?: (?:van|voor|op))? (?:€ ?)?(\d+(?:[.,]\d+)?)(?![.,]?\d)(?: euro)?/i, ' $1 euro ');
     rest = rest.replace(/(?:totaal)?bedrag[:]? (\d+(?:[.,]\d+)?)(?![.,]?\d| ?euro)/i, '$1 euro');
     pak('bedrag', m => nl(num(m[1] || m[2])));
     pak('klant', m => m[1]);
@@ -133,6 +135,35 @@
     return uit.map(({kraanIds, ...r}) => r);
   }
 
+  // Zakelijke omschrijving voor de klant. Neemt nooit spreektaal over: alleen wat herkend is.
+  const DINGEN = 'kraan|sifon|afvoer|leiding|toilet|wasbak|gootsteen|boiler|cv-ketel|ketel|radiator|thermostaat|douche|warmtepomp|stopkraan|vaatwasser|dakgoot';
+  const ACTIES = 'vervangen|gerepareerd|hersteld|ontstopt|bijgevuld|ontlucht|afgesteld|schoongemaakt|gecontroleerd|aangesloten';
+  function samenvatting(tekst, regels) {
+    const t = String(tekst || '').toLowerCase();
+    const hoofd = s => s.charAt(0).toUpperCase() + s.slice(1);
+    const zinnen = [];
+    const klacht = t.match(/(?<![\p{L}])(lekkage|verstopping|storing)(?![\p{L}])/u);
+    if (klacht) {
+      const waar = t.match(re(klacht[1] + ' (?:aan|met|van|bij|in) (?:een |de |het )?(' + DINGEN + ')(?![\\p{L}])'));
+      zinnen.push('Aanleiding: ' + klacht[1] + (waar ? ' aan de ' + waar[1] : '') + '.');
+    }
+    const delen = (regels || []).filter(r => r.naam).map(r => {
+      // "grohe keukenkraan" zolang het model nog niet gekozen is.
+      const naam = r.naam.replace(/^grohe/, 'Grohe');
+      return (num(r.aantal) > 1 ? nl(num(r.aantal)) + '× ' : '') + naam;
+    });
+    // Handelingen zonder bijbehorend onderdeel, bijvoorbeeld "afvoer ontstopt".
+    const gedaan = new Set();
+    for (const stuk of t.split(/[.;!?]| en | maar /)) {
+      const actie = stuk.match(re('(?<![\\p{L}])(' + ACTIES + ')(?![\\p{L}])'));
+      const ding = stuk.match(re('(?<![\\p{L}-])(' + DINGEN + ')(?![\\p{L}])'));
+      if (actie && ding && !delen.some(d => d.toLowerCase().includes(ding[1]))) gedaan.add(hoofd(ding[1]) + ' ' + actie[1] + '.');
+    }
+    zinnen.push(...gedaan);
+    if (delen.length) zinnen.push('Geplaatst: ' + delen.join(', ').replace(/, ([^,]*)$/, ' en $1') + '.');
+    return zinnen.join('\n');
+  }
+
   // Zoekt producten uit de lijst in de tekst, met het aantal dat ervoor staat.
   function zoekProducten(tekst, producten) {
     let t = ' ' + String(tekst || '').toLowerCase() + ' ';
@@ -184,7 +215,7 @@
     return {naam, prijs: prijs ? nl(bedrag) : '', voorraad: voorraad ? String(num(voorraad[1] || voorraad[2])) : ''};
   }
 
-  const api = {ontleed, zoekProducten, bereken, ontleedProduct, num, nl, KLEIN};
+  const api = {ontleed, samenvatting, zoekProducten, bereken, ontleedProduct, num, nl, KLEIN};
   Object.assign(root, api);
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

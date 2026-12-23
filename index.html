@@ -62,7 +62,7 @@ summary{cursor:pointer;font-weight:700}
     <label for="postcode">Postcode</label><input id="postcode">
     <label for="telefoon">Telefoon (mag leeg)</label><input id="telefoon" type="tel">
     <label for="email">E-mail (mag leeg)</label><input id="email" type="email">
-    <label for="werk">Werkzaamheden</label><textarea id="werk" rows="3" required></textarea>
+    <label for="werk">Werkzaamheden (dit leest de klant)</label><textarea id="werk" rows="3" required></textarea>
     <label for="uren">Uren</label><input id="uren" inputmode="decimal">
     <h2>Onderdelen</h2>
     <div class="regel kopje"><span>Aantal</span><span>Prijs excl. btw per stuk</span><span></span></div>
@@ -120,6 +120,9 @@ async function laadCatalogus() {
   catch (e) { meld('Prijslijst niet opgehaald: ' + e.message, 'fout'); }
 }
 
+// De klant krijgt een samenvatting, nooit de letterlijke spraak.
+function omschrijf() { if (!zelf.has('werk')) $('werk').value = samenvatting($('tekst').value, regels); }
+
 function reken() {
   const s = bereken({uren:$('uren').value, regels, klein:$('klein').checked, afgesproken:$('bedrag').value}, inst);
   const rij = (naam, bedrag, soort='') => {
@@ -146,7 +149,7 @@ function toonRegels() {
       const inp = document.createElement('input');
       inp.id = k + i; inp.setAttribute('aria-label', label); if (k !== 'naam') inp.inputMode = 'decimal';
       inp.value = typeof r[k] === 'number' ? nl(r[k]) : r[k];
-      inp.oninput = () => { r[k] = inp.value; zelf.add('regels'); reken(); };
+      inp.oninput = () => { r[k] = inp.value; zelf.add('regels'); omschrijf(); reken(); };
       return inp;
     };
     let naam;
@@ -165,11 +168,11 @@ function toonRegels() {
         if (naam.value === 'anders') Object.assign(r, {vrij:true, id:'', naam:'', prijs:'', keuzes:null});
         else if (p) Object.assign(r, {id:p.id, naam:p.naam, prijs:p.prijs, keuzes:null});
         else Object.assign(r, {id:'', naam:'', prijs:'', keuzes:null});
-        zelf.add('regels'); toonRegels(); reken();
+        zelf.add('regels'); toonRegels(); omschrijf(); reken();
       };
     }
     const weg = document.createElement('button'); weg.type = 'button'; weg.textContent = '✕'; weg.setAttribute('aria-label', 'Verwijder regel');
-    weg.onclick = () => { regels.splice(i, 1); zelf.add('regels'); toonRegels(); reken(); };
+    weg.onclick = () => { regels.splice(i, 1); zelf.add('regels'); toonRegels(); omschrijf(); reken(); };
     naam.classList.add('naam');
     div.append(naam, veld('aantal', 'Aantal'), veld('prijs', 'Prijs excl. btw'), weg); return div;
   }));
@@ -185,6 +188,7 @@ function verdeel() {
   VELDEN.forEach(v => { if (!zelf.has(v)) $(v).value = r[v]; });
   if (!zelf.has('regels')) { regels = zoekProducten(tekst, producten); toonRegels(); }
   if (!zelf.has('klein')) $('klein').checked = KLEIN.test(tekst);
+  omschrijf();
   reken();
 }
 $('tekst').addEventListener('input', verdeel);
@@ -194,6 +198,7 @@ microfoon($('mic'), $('tekst'), verdeel);
 $('bon').onsubmit = async e => {
   e.preventDefault(); stop();
   if (!SCRIPT_URL) return meld('Demostand: nog niet gekoppeld aan Google, dus niets verstuurd of afgeboekt.');
+  if (!$('uren').value.trim()) return meld('Vul de uren in (0 als je geen arbeid rekent).', 'fout');
   const zonderType = regels.find(r => r.keuzes && !r.id);
   if (zonderType) return meld('Kies eerst het type ' + zonderType.naam + '.', 'fout');
   const zonderPrijs = regels.find(r => r.naam && r.prijs === '');
