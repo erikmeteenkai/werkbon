@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0F172A">
+<title>Werkbon · Erik met een K</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--navy:#0F172A;--orange:#F97316;--bg:#f1f4f8;--card:#fff;--ink:#14212f;--mute:#566677;--line:#d5dee7;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,sans-serif}
+header{background:var(--navy);color:#fff;border-bottom:5px solid var(--orange);padding:12px 16px;display:flex;gap:12px;align-items:center}
+header img{width:44px;height:44px;border-radius:10px}
+header b{display:block;font-size:20px;line-height:1.1}header span{font-size:14px;opacity:.8}
+main{max-width:520px;margin:0 auto;padding:16px}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:2px solid var(--navy);background:none;border-radius:12px;padding:12px;font-weight:700;width:100%}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+.mic{display:block;width:140px;height:140px;border-radius:50%;margin:6px auto 10px;background:var(--orange);border:0;color:var(--navy);font-size:19px}
+.mic.live{background:#b3261e;color:#fff;box-shadow:0 0 0 12px #b3261e33}
+.hint{font-size:15px;color:var(--mute);text-align:center}
+label{display:block;font-weight:700;margin:12px 0 4px}
+input,textarea{width:100%;min-width:0;background:var(--card);border:2px solid var(--line);border-radius:10px;padding:10px}
+textarea{resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+h2{font-size:19px;margin:22px 0 6px}
+.regel{display:grid;grid-template-columns:54px 1fr 82px 42px;gap:6px;margin-bottom:6px}
+.regel button{padding:0;border-color:var(--line)}
+.kopje{font-size:13px;color:var(--mute);margin:0 0 2px}
+.check{display:flex;gap:10px;align-items:center;font-weight:400}.check input{width:22px;height:22px}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:10px;font-variant-numeric:tabular-nums}
+td{padding:6px 12px}td+td{text-align:right;white-space:nowrap}
+tr:last-child{font-weight:800;font-size:20px;border-top:2px solid var(--navy)}
+.donker{background:var(--navy);color:#fff;margin:18px 0 10px;font-size:19px}
+.melding{border-radius:10px;padding:12px;background:var(--card);border-left:6px solid var(--orange);overflow-wrap:anywhere}
+.melding:empty{display:none}
+.fout{border-color:#b3261e}.goed{border-color:#1c7c46}
+details{margin-top:20px;border-top:2px solid var(--line);padding-top:10px}
+summary{cursor:pointer;font-weight:700}
+</style>
+</head>
+<body>
+<header><img src="icon-192.png" alt=""><div><b>Werkbon</b><span>Erik met een K</span></div></header>
+<main>
+  <button class="mic" id="mic" type="button">Spreek werkbon in</button>
+  <p class="hint" id="hint">Zeg bijvoorbeeld: “Twee uur bezig geweest bij familie Jansen, postcode 1234 AA huisnummer 1. Keukenkraan vervangen, rubbertje en lekkage opgelost.”</p>
+  <label for="tekst">Wat je zei</label>
+  <textarea id="tekst" rows="4" placeholder="Of typ hier, of gebruik de microfoon op je toetsenbord"></textarea>
+  <form id="bon">
+    <label for="klant">Klant</label><input id="klant" required>
+    <div class="two">
+      <div><label for="postcode">Postcode</label><input id="postcode"></div>
+      <div><label for="huisnummer">Huisnummer</label><input id="huisnummer"></div>
+    </div>
+    <label for="werk">Werkzaamheden</label><textarea id="werk" rows="3" required></textarea>
+    <label for="uren">Uren</label><input id="uren" inputmode="decimal">
+    <h2>Onderdelen</h2>
+    <div class="regel kopje"><span>Aantal</span><span>Omschrijving</span><span>Prijs ex.</span><span></span></div>
+    <div id="regels"></div>
+    <button type="button" id="erbij">Onderdeel toevoegen</button>
+    <label class="check"><input type="checkbox" id="klein"> Klein materiaal (rubbertjes, schroeven, moeren)</label>
+    <label for="bedrag">Afgesproken totaal incl. btw (leeg = berekenen)</label><input id="bedrag" inputmode="decimal">
+    <h2>Berekening</h2>
+    <table><tbody id="som"></tbody></table>
+    <button class="donker" id="verstuur" type="submit">Gecontroleerd, verstuur</button>
+  </form>
+  <p class="melding" id="melding" role="status"></p>
+  <button id="nieuw" type="button">Nieuwe werkbon</button>
+
+  <details><summary>Product toevoegen aan voorraad</summary>
+    <button class="mic" id="micP" type="button">Spreek product in</button>
+    <p class="hint">“Product sifon, prijs 15 euro inclusief btw, voorraad 8.”</p>
+    <label for="ptekst">Wat je zei</label><textarea id="ptekst" rows="2"></textarea>
+    <label for="pnaam">Naam</label><input id="pnaam">
+    <div class="two">
+      <div><label for="pprijs">Prijs excl. btw</label><input id="pprijs" inputmode="decimal"></div>
+      <div><label for="pvoorraad">Voorraad</label><input id="pvoorraad" inputmode="numeric"></div>
+    </div>
+    <button class="donker" id="pbewaar" type="button">Product opslaan</button>
+    <p class="melding" id="pmelding" role="status"></p>
+  </details>
+  <details><summary>Instellingen</summary>
+    <label for="sleutel">Sleutel</label><input id="sleutel" type="password" autocomplete="off">
+    <p class="hint">Uurtarief, voorrijkosten en btw pas je aan in de spreadsheet. Spraakherkenning loopt via de dienst van je browser (bij Chrome is dat Google).</p>
+  </details>
+</main>
+<script src="parser.js"></script>
+<script src="config.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const store = (k,v) => { try { if (v===undefined) return localStorage.getItem(k)||''; localStorage.setItem(k,v); } catch { return ''; } };
+const meld = (tekst, soort='', id='melding') => { $(id).textContent = tekst; $(id).className = 'melding ' + soort; };
+const euro = n => '€ ' + n.toFixed(2).replace('.', ',');
+const bonId = String(Date.now()) + Math.random().toString(36).slice(2);
+
+// Voorbeeldwaarden voor de demostand; met koppeling komen ze uit de spreadsheet.
+let inst = {uurtarief:65, voorrijkosten:35, kleinmateriaal:7.5, btw:21};
+let producten = [
+  {id:'1', naam:'Keukenkraan', zoekwoorden:'mengkraan', prijs:89, voorraad:5},
+  {id:'2', naam:'Koppeling', zoekwoorden:'koppelingen,knelkoppeling,knelkoppelingen', prijs:6.5, voorraad:30},
+  {id:'3', naam:'Sifon', zoekwoorden:'sifons', prijs:14.95, voorraad:8},
+  {id:'4', naam:'Flexibele slang', zoekwoorden:'flexibele slangen,flexslang', prijs:9.5, voorraad:12},
+  {id:'5', naam:'Stopkraan', zoekwoorden:'afsluiter,stopkranen', prijs:12.75, voorraad:10},
+];
+let regels = [];
+const zelf = new Set();
+
+async function api(data) {
+  const sleutel = store('werkbon-sleutel');
+  if (!sleutel) throw new Error('vul eerst de sleutel in bij Instellingen');
+  const res = await (await fetch(SCRIPT_URL, {method:'POST', body:JSON.stringify({sleutel, ...data})})).json();
+  if (res.ok !== true) throw new Error(res.fout || 'onbekend antwoord');
+  return res;
+}
+async function laadCatalogus() {
+  if (!SCRIPT_URL || !store('werkbon-sleutel')) return;
+  try { const r = await api({actie:'catalogus'}); producten = r.producten; inst = r.instellingen; verdeel(); reken(); }
+  catch (e) { meld('Prijslijst niet opgehaald: ' + e.message, 'fout'); }
+}
+
+function reken() {
+  const s = bereken({uren:$('uren').value, regels, klein:$('klein').checked, afgesproken:$('bedrag').value}, inst);
+  const vast = num($('bedrag').value) > 0;
+  const rijen = vast ? [['Afgesproken, excl. btw', s.excl]] : [
+    [`Arbeid (${$('uren').value||0} uur × ${euro(inst.uurtarief)})`, s.arbeid], ['Onderdelen', s.materiaal],
+    ['Voorrijkosten en klein materiaal', s.overig], ['Subtotaal excl. btw', s.excl]];
+  $('som').replaceChildren(...[...rijen, [`Btw ${inst.btw}%`, s.btw], ['Totaal', s.incl]].map(([a,b]) => {
+    const tr = document.createElement('tr'); tr.innerHTML = '<td></td><td></td>';
+    tr.cells[0].textContent = a; tr.cells[1].textContent = euro(b); return tr;
+  }));
+}
+
+function toonRegels() {
+  $('regels').replaceChildren(...regels.map((r, i) => {
+    const div = document.createElement('div'); div.className = 'regel';
+    for (const [k, label] of [['aantal','Aantal'],['naam','Omschrijving'],['prijs','Prijs excl. btw']]) {
+      const inp = document.createElement('input');
+      inp.id = k + i; inp.setAttribute('aria-label', label); if (k !== 'naam') inp.inputMode = 'decimal';
+      inp.value = typeof r[k] === 'number' ? nl(r[k]) : r[k];
+      inp.oninput = () => { r[k] = inp.value; if (k === 'naam') r.id = ''; zelf.add('regels'); reken(); };
+      div.append(inp);
+    }
+    const weg = document.createElement('button'); weg.type = 'button'; weg.textContent = '✕'; weg.setAttribute('aria-label', 'Verwijder regel');
+    weg.onclick = () => { regels.splice(i, 1); zelf.add('regels'); toonRegels(); reken(); };
+    div.append(weg); return div;
+  }));
+}
+
+// Alleen velden invullen die je niet zelf hebt aangepast.
+const VELDEN = ['klant','postcode','huisnummer','werk','uren','bedrag'];
+VELDEN.forEach(v => $(v).addEventListener('input', () => { zelf.add(v); reken(); }));
+$('klein').onchange = () => { zelf.add('klein'); reken(); };
+$('erbij').onclick = () => { regels.push({id:'', naam:'', aantal:1, prijs:'', los:true}); zelf.add('regels'); toonRegels(); };
+function verdeel() {
+  const tekst = $('tekst').value, r = ontleed(tekst);
+  VELDEN.forEach(v => { if (!zelf.has(v)) $(v).value = r[v]; });
+  if (!zelf.has('regels')) { regels = zoekProducten(tekst, producten); toonRegels(); }
+  if (!zelf.has('klein')) $('klein').checked = KLEIN.test(tekst);
+  reken();
+}
+$('tekst').addEventListener('input', verdeel);
+
+// Spraak
+const Spraak = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+const stop = () => rec?.stop();
+function microfoon(knop, vak, na) {
+  const tekstKnop = knop.textContent;
+  if (!Spraak) { knop.disabled = true; return; }
+  knop.onclick = () => {
+    if (rec) return stop();
+    const basis = vak.value.trim();
+    rec = new Spraak();
+    rec.lang = 'nl-NL'; rec.continuous = true; rec.interimResults = true;
+    rec.onresult = e => {
+      vak.value = (basis + ' ' + Array.from(e.results).map(r => r[0].transcript.trim()).join(' ')).trim(); na();
+    };
+    rec.onerror = e => meld(e.error==='not-allowed' ? 'Geef de browser toestemming voor de microfoon.' : 'Luisteren lukte niet (' + e.error + '). Typen kan ook.', 'fout');
+    rec.onend = () => { rec = null; knop.classList.remove('live'); knop.textContent = tekstKnop; };
+    try { rec.start(); knop.classList.add('live'); knop.textContent = 'Stop'; }
+    catch { rec = null; meld('De microfoon kon niet starten.', 'fout'); }
+  };
+}
+const verdeelProduct = () => {
+  const p = ontleedProduct($('ptekst').value, inst.btw);
+  $('pnaam').value = p.naam; $('pprijs').value = p.prijs; $('pvoorraad').value = p.voorraad;
+};
+$('ptekst').oninput = verdeelProduct;
+microfoon($('mic'), $('tekst'), verdeel);
+microfoon($('micP'), $('ptekst'), verdeelProduct);
+if (!Spraak) $('hint').textContent = 'Deze browser kan niet meeluisteren. Gebruik de microfoon op je toetsenbord in het tekstvak hieronder.';
+
+$('bon').onsubmit = async e => {
+  e.preventDefault(); stop();
+  if (!SCRIPT_URL) return meld('Demostand: nog niet gekoppeld aan Google, dus niets verstuurd of afgeboekt.');
+  const zonderPrijs = regels.find(r => r.naam && r.prijs === '' && !num($('bedrag').value));
+  if (zonderPrijs) return meld('Vul een prijs in bij "' + zonderPrijs.naam + '".', 'fout');
+  $('verstuur').disabled = true; meld('Werkbon wordt gemaakt…');
+  try {
+    const res = await api({actie:'bon', id:bonId, ...Object.fromEntries(VELDEN.map(v => [v, $(v).value.trim()])),
+      klein:$('klein').checked, regels:regels.filter(r => r.naam).map(r => ({id:r.id, naam:r.naam, aantal:num(r.aantal), prijs:num(r.prijs)}))});
+    meld(`Opgeslagen als ${res.nummer}. ${res.waarschuwing || ''} `, 'goed');
+    if (/^https:\/\/drive\.google\.com\//.test(res.pdf||'')) {
+      const a = document.createElement('a'); a.href = res.pdf; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open PDF';
+      $('melding').append(a);
+    }
+    return; // knop blijft uit tot "Nieuwe werkbon"
+  } catch (err) {
+    meld('Niet bevestigd: ' + err.message + '. Opnieuw versturen maakt geen dubbele bon.', 'fout');
+  }
+  $('verstuur').disabled = false;
+};
+
+$('pbewaar').onclick = async () => {
+  const p = {naam:$('pnaam').value.trim(), prijs:$('pprijs').value.trim(), voorraad:$('pvoorraad').value.trim()};
+  if (!p.naam) return meld('Vul een naam in.', 'fout', 'pmelding');
+  try {
+    if (SCRIPT_URL) { await api({actie:'product', ...p}); await laadCatalogus(); }
+    else {
+      let x = producten.find(q => q.naam.toLowerCase() === p.naam.toLowerCase());
+      if (!x) producten.push(x = {id:'d' + producten.length, naam:p.naam, zoekwoorden:'', prijs:0, voorraad:0});
+      if (p.prijs) x.prijs = num(p.prijs);
+      if (p.voorraad) x.voorraad = num(p.voorraad);
+      verdeel();
+    }
+    meld(SCRIPT_URL ? 'Opgeslagen.' : 'Demostand: bewaard tot je de pagina sluit.', 'goed', 'pmelding');
+  } catch (err) { meld('Niet opgeslagen: ' + err.message, 'fout', 'pmelding'); }
+};
+
+$('nieuw').onclick = () => { stop(); location.reload(); };
+const hash = new URLSearchParams(location.hash.slice(1));
+if (hash.get('sleutel')) { store('werkbon-sleutel', hash.get('sleutel')); history.replaceState(null,'',location.pathname); }
+$('sleutel').value = store('werkbon-sleutel');
+$('sleutel').onchange = e => { store('werkbon-sleutel', e.target.value.trim()); laadCatalogus(); };
+reken(); laadCatalogus();
+</script>
+</body>
+</html>
