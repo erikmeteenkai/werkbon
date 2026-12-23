@@ -20,17 +20,30 @@
     klant: re('(?:bij )?((?:meneer|mevrouw|familie) (?:(?:van|de|der|den) )*[\\p{L}-]+)'),
     bedrag: re(`(?:(?:totaal)?bedrag|totaalprijs|kosten)? ?(?:€ ?(\\d+(?:[.,]\\d+)?)|(\\d+(?:[.,]\\d+)?) ?euro)`),
   };
+  // Telefoon, mail en straat. Straatnamen herkennen we aan de uitgang (spraak schrijft ze met hoofdletter).
+  const TELEFOON = /(?:(?:telefoon(?:nummer)?|mobiel(?:e nummer)?)(?: is)?[: ]+)?(?<![\d\p{L}])((?:\+31|0031|0)(?:[ -]?\d){9})(?!\d)/iu;
+  const MAIL = /(?:(?<![\\p{L}])(?:e-?)?mail(?:adres)?(?: is)?[: ]+([\p{L}\d._-]+(?: [\p{L}\d._-]+){0,4}?)|(?<![\p{L}\d])([\p{L}\d._+-]+(?: punt [\p{L}\d_-]+)*))(?:@| apenstaartje | apenstaart | at )([\p{L}\d-]+(?:(?:\.| punt )[\p{L}\d-]+)+)/iu;
+  const STRAAT = /(?:(?:[Aa]an|[Ii]n|[Oo]p) (?:de |het )?)?(?:(?:[Ss]traat(?:naam)?|[Aa]dres)[: ]+)?(?<![\p{L}])(?!(?:Onderweg|Omweg|Uitweg)(?![\p{L}]))((?:(?:Van|De|Den|Het|Prins|Prinses|Koning|Koningin|Sint|Burgemeester|Jan|Oude|Nieuwe|Lange|Korte) (?:(?:der|den|de|van) )?)?[A-Z][\p{L}'-]*(?:straat|laan|weg|plein|gracht|kade|dijk|hof|dreef|singel|steeg|markt|plantsoen|dam))(?![\p{L}])(?: (?:(?:huis)?nummer )?(\d+[a-z]?)(?![\p{L}\d])(?! (?:uur|uren|x )))?/u;
+  const mailDeel = s => s.replace(/ punt /gi, '.').replace(/ streepje /gi, '-').replace(/ /g, '').toLowerCase();
+
   const MARKERS = re('(?<![\\p{L}])(klant|werkzaamheden|materialen|materiaal)(?![\\p{L}])', 'giu');
 
   function ontleed(tekst) {
     let rest = String(tekst || '').replace(/\s+/g, ' ').trim();
-    const uit = {klant:'', postcode:'', huisnummer:'', werk:'', materialen:'', uren:'', bedrag:''};
+    const uit = {klant:'', straat:'', telefoon:'', email:'', postcode:'', huisnummer:'', werk:'', materialen:'', uren:'', bedrag:''};
     const pak = (naam, waarde) => {
       const m = rest.match(PATROON[naam]);
       if (m) { uit[naam] = waarde(m); rest = rest.replace(m[0], ' '); }
     };
+    const haal = (patroon, zet) => {
+      const m = rest.match(patroon);
+      if (m) { zet(m); rest = rest.replace(m[0], ' '); }
+    };
+    haal(MAIL, m => { uit.email = mailDeel(m[1] || m[2]) + '@' + mailDeel(m[3]); });
+    haal(TELEFOON, m => { uit.telefoon = m[1].replace(/[ -]/g, ''); });
     pak('postcode', m => m[1] + ' ' + m[2].toUpperCase());
     pak('huisnummer', m => m[1].replace(' ', ''));
+    haal(STRAAT, m => { uit.straat = m[1]; if (m[2] && !uit.huisnummer) uit.huisnummer = m[2]; });
     rest = rest.replace(/(?:aantal )?uren[:]? (?=\d|een|twee|drie|vier|vijf|zes|anderhalf)([\p{L}\d,.]+)/iu, '$1 uur');
     pak('uren', m => nl(num(m[1])));
     rest = rest.replace(/(?:totaal)?bedrag[:]? (\d+(?:[.,]\d+)?)(?![.,]?\d| ?euro)/i, '$1 euro');

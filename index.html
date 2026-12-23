@@ -49,15 +49,18 @@ summary{cursor:pointer;font-weight:700}
 <main>
   <button class="mic" id="mic" type="button">Spreek werkbon in</button>
   <p class="melding" id="micstatus" role="status"></p>
-  <p class="hint" id="hint">Zeg bijvoorbeeld: “Twee uur bezig geweest bij familie Jansen, postcode 1234 AA huisnummer 1. Keukenkraan vervangen, rubbertje en lekkage opgelost.”</p>
+  <p class="hint" id="hint">Zeg bijvoorbeeld: “Twee uur bezig geweest bij familie Jansen, Dorpsstraat 1, postcode 1234 AA. Keukenkraan vervangen, rubbertje en lekkage opgelost.”</p>
   <label for="tekst">Wat je zei</label>
   <textarea id="tekst" rows="4" placeholder="Of typ hier, of gebruik de microfoon op je toetsenbord"></textarea>
   <form id="bon">
     <label for="klant">Klant</label><input id="klant" required>
     <div class="two">
-      <div><label for="postcode">Postcode</label><input id="postcode"></div>
+      <div><label for="straat">Straat</label><input id="straat"></div>
       <div><label for="huisnummer">Huisnummer</label><input id="huisnummer"></div>
     </div>
+    <label for="postcode">Postcode</label><input id="postcode">
+    <label for="telefoon">Telefoon (mag leeg)</label><input id="telefoon" type="tel">
+    <label for="email">E-mail (mag leeg)</label><input id="email" type="email">
     <label for="werk">Werkzaamheden</label><textarea id="werk" rows="3" required></textarea>
     <label for="uren">Uren</label><input id="uren" inputmode="decimal">
     <h2>Onderdelen</h2>
@@ -73,19 +76,6 @@ summary{cursor:pointer;font-weight:700}
   <p class="melding" id="melding" role="status"></p>
   <button id="nieuw" type="button">Nieuwe werkbon</button>
 
-  <details><summary>Product toevoegen aan voorraad</summary>
-    <button class="mic" id="micP" type="button">Spreek product in</button>
-    <p class="melding" id="micPstatus" role="status"></p>
-    <p class="hint">“Product sifon, prijs 15 euro inclusief btw, voorraad 8.”</p>
-    <label for="ptekst">Wat je zei</label><textarea id="ptekst" rows="2"></textarea>
-    <label for="pnaam">Naam</label><input id="pnaam">
-    <div class="two">
-      <div><label for="pprijs">Prijs excl. btw</label><input id="pprijs" inputmode="decimal"></div>
-      <div><label for="pvoorraad">Voorraad</label><input id="pvoorraad" inputmode="numeric"></div>
-    </div>
-    <button class="donker" id="pbewaar" type="button">Product opslaan</button>
-    <p class="melding" id="pmelding" role="status"></p>
-  </details>
   <details><summary>Instellingen</summary>
     <label for="sleutel">Sleutel</label><input id="sleutel" type="password" autocomplete="off">
     <p class="hint">Uurtarief, voorrijkosten en btw pas je aan in de spreadsheet. Spraakherkenning loopt via de dienst van je browser (bij Chrome is dat Google).</p>
@@ -93,10 +83,8 @@ summary{cursor:pointer;font-weight:700}
 </main>
 <script src="parser.js"></script>
 <script src="config.js"></script>
+<script src="common.js"></script>
 <script>
-const $ = id => document.getElementById(id);
-const store = (k,v) => { try { if (v===undefined) return localStorage.getItem(k)||''; localStorage.setItem(k,v); } catch { return ''; } };
-const meld = (tekst, soort='', id='melding') => { $(id).textContent = tekst; $(id).className = 'melding ' + soort; };
 const euro = n => '€ ' + n.toFixed(2).replace('.', ',');
 const bonId = String(Date.now()) + Math.random().toString(36).slice(2);
 
@@ -114,13 +102,6 @@ let producten = [
 let regels = [];
 const zelf = new Set();
 
-async function api(data) {
-  const sleutel = store('werkbon-sleutel');
-  if (!sleutel) throw new Error('vul eerst de sleutel in bij Instellingen');
-  const res = await (await fetch(SCRIPT_URL, {method:'POST', body:JSON.stringify({sleutel, ...data})})).json();
-  if (res.ok !== true) throw new Error(res.fout || 'onbekend antwoord');
-  return res;
-}
 async function laadCatalogus() {
   if (!SCRIPT_URL || !store('werkbon-sleutel')) return;
   try { const r = await api({actie:'catalogus'}); producten = r.producten; inst = r.instellingen; verdeel(); reken(); }
@@ -167,7 +148,7 @@ function toonRegels() {
 }
 
 // Alleen velden invullen die je niet zelf hebt aangepast.
-const VELDEN = ['klant','postcode','huisnummer','werk','uren','bedrag'];
+const VELDEN = ['klant','straat','telefoon','email','postcode','huisnummer','werk','uren','bedrag'];
 VELDEN.forEach(v => $(v).addEventListener('input', () => { zelf.add(v); reken(); }));
 $('klein').onchange = () => { zelf.add('klein'); reken(); };
 $('erbij').onclick = () => { regels.push({id:'', naam:'', aantal:1, prijs:'', los:true}); zelf.add('regels'); toonRegels(); };
@@ -180,52 +161,7 @@ function verdeel() {
 }
 $('tekst').addEventListener('input', verdeel);
 
-// Spraak
-const Spraak = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null;
-const stop = () => rec?.stop();
-const FOUT = {
-  "not-allowed":"De microfoon is geblokkeerd. Tik op het slotje naast het adres en zet Microfoon op Toestaan.",
-  "service-not-allowed":"Spraakherkenning staat uit op dit apparaat. Gebruik de microfoon op je toetsenbord.",
-  "audio-capture":"Er is geen microfoon gevonden. Sluit er een aan of kies de juiste in je browserinstellingen.",
-  "network":"De spraakdienst is niet bereikbaar in deze browser. Gebruik gewone Chrome of Edge, of typ.",
-  "no-speech":"Ik hoorde niets. Controleer of de juiste microfoon gekozen is en probeer opnieuw.",
-  "language-not-supported":"Nederlands wordt hier niet ondersteund. Gebruik de microfoon op je toetsenbord.",
-};
-function microfoon(knop, vak, na) {
-  const tekstKnop = knop.textContent, status = knop.id + "status";
-  if (!Spraak) { knop.disabled = true; return meld("Deze browser kan niet meeluisteren. Gebruik de microfoon op je toetsenbord.", "fout", status); }
-  knop.onclick = () => {
-    if (rec) return stop();
-    const basis = vak.value.trim();
-    let gehoord = false, fout = "";
-    rec = new Spraak();
-    rec.lang = "nl-NL"; rec.continuous = true; rec.interimResults = true;
-    rec.onstart = () => meld("Microfoon start…", "", status);
-    rec.onaudiostart = () => meld("Ik luister. Praat maar.", "goed", status);
-    rec.onspeechstart = () => meld("Ik hoor je…", "goed", status);
-    rec.onresult = e => {
-      gehoord = true;
-      vak.value = (basis + " " + Array.from(e.results).map(r => r[0].transcript.trim()).join(" ")).trim(); na();
-    };
-    rec.onerror = e => { fout = FOUT[e.error] || "Luisteren lukte niet (" + e.error + "). Typen kan ook."; };
-    rec.onend = () => {
-      rec = null; knop.classList.remove("live"); knop.textContent = tekstKnop;
-      if (fout) meld(fout, "fout", status);
-      else if (gehoord) meld("Klaar. Controleer de velden hieronder.", "goed", status);
-      else meld("Gestopt zonder tekst. Controleer je microfoon of gebruik die op je toetsenbord.", "fout", status);
-    };
-    try { rec.start(); knop.classList.add("live"); knop.textContent = "Stop"; }
-    catch (err) { rec = null; meld("De microfoon kon niet starten: " + err.message, "fout", status); }
-  };
-}
-const verdeelProduct = () => {
-  const p = ontleedProduct($('ptekst').value, inst.btw);
-  $('pnaam').value = p.naam; $('pprijs').value = p.prijs; $('pvoorraad').value = p.voorraad;
-};
-$('ptekst').oninput = verdeelProduct;
 microfoon($('mic'), $('tekst'), verdeel);
-microfoon($('micP'), $('ptekst'), verdeelProduct);
 
 $('bon').onsubmit = async e => {
   e.preventDefault(); stop();
@@ -248,22 +184,6 @@ $('bon').onsubmit = async e => {
     meld('Niet bevestigd: ' + err.message + '. Opnieuw versturen maakt geen dubbele bon.', 'fout');
   }
   $('verstuur').disabled = false;
-};
-
-$('pbewaar').onclick = async () => {
-  const p = {naam:$('pnaam').value.trim(), prijs:$('pprijs').value.trim(), voorraad:$('pvoorraad').value.trim()};
-  if (!p.naam) return meld('Vul een naam in.', 'fout', 'pmelding');
-  try {
-    if (SCRIPT_URL) { await api({actie:'product', ...p}); await laadCatalogus(); }
-    else {
-      let x = producten.find(q => q.naam.toLowerCase() === p.naam.toLowerCase());
-      if (!x) producten.push(x = {id:'d' + producten.length, naam:p.naam, zoekwoorden:'', prijs:0, voorraad:0});
-      if (p.prijs) x.prijs = num(p.prijs);
-      if (p.voorraad) x.voorraad = num(p.voorraad);
-      verdeel();
-    }
-    meld(SCRIPT_URL ? 'Opgeslagen.' : 'Demostand: bewaard tot je de pagina sluit.', 'goed', 'pmelding');
-  } catch (err) { meld('Niet opgeslagen: ' + err.message, 'fout', 'pmelding'); }
 };
 
 $('nieuw').onclick = () => { stop(); location.reload(); };
