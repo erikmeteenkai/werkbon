@@ -33,7 +33,7 @@
     pak('huisnummer', m => m[1].replace(' ', ''));
     rest = rest.replace(/(?:aantal )?uren[:]? (?=\d|een|twee|drie|vier|vijf|zes|anderhalf)([\p{L}\d,.]+)/iu, '$1 uur');
     pak('uren', m => nl(num(m[1])));
-    rest = rest.replace(/(?:totaal)?bedrag[:]? (\d+(?:[.,]\d+)?)(?! ?euro)/i, '$1 euro');
+    rest = rest.replace(/(?:totaal)?bedrag[:]? (\d+(?:[.,]\d+)?)(?![.,]?\d| ?euro)/i, '$1 euro');
     pak('bedrag', m => nl(num(m[1] || m[2])));
     pak('klant', m => m[1]);
     const hits = [...rest.matchAll(MARKERS)];
