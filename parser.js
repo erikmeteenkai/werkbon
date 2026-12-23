@@ -14,10 +14,10 @@
   const schoon = s => s.replace(/\s+([,.])/g, '$1').replace(/([,.]){2,}/g, '$1').replace(/\s+/g, ' ').replace(/^[\s:,.;-]+|[\s,.;:-]+$/g, '');
 
   const PATROON = {
-    uren: re(`(?<![\\p{L}\\d])(${G}) (?:uur|uren)(?: (?:lang )?(?:bezig geweest|gewerkt|bezig))?`),
+    uren: re(`(?<![\\p{L}\\d])(?:(?:ongeveer|zo'n|circa|ruim|bijna) )?(${G}) (?:uurtjes?|uren|uur)(?![\\p{L}])(?: lang)?(?: (?:aan het werk|bezig|gewerkt)(?: geweest)?)?`),
     postcode: re('(?:postcode )?\\b([1-9]\\d{3}) ?([a-z]{2})\\b'),
     huisnummer: re('huisnummer (\\d+ ?[a-z]?)(?![\\p{L}\\d])'),
-    klant: re('(?:bij )?((?:meneer|mevrouw|familie) (?:(?:van|de|der|den) )*[\\p{L}-]+)'),
+    klant: re('(?:(?:ik ben )?(?:vandaag |even )?bij (?:de )?)?((?:meneer|mevrouw|familie) (?:(?:van|de|der|den) )*[\\p{L}-]+)(?: (?:thuis )?geweest)?'),
     bedrag: re(`(?:(?:totaal)?bedrag|totaalprijs|kosten)? ?(?:€ ?(\\d+(?:[.,]\\d+)?)|(\\d+(?:[.,]\\d+)?) ?euro)`),
   };
   // Telefoon, mail en straat. Straatnamen herkennen we aan de uitgang (spraak schrijft ze met hoofdletter).
@@ -25,6 +25,23 @@
   const MAIL = /(?:(?<![\\p{L}])(?:e-?)?mail(?:adres)?(?: is)?[: ]+([\p{L}\d._-]+(?: [\p{L}\d._-]+){0,4}?)|(?<![\p{L}\d])([\p{L}\d._+-]+(?: punt [\p{L}\d_-]+)*))(?:@| apenstaartje | apenstaart | at )([\p{L}\d-]+(?:(?:\.| punt )[\p{L}\d-]+)+)/iu;
   const STRAAT = /(?:(?:[Aa]an|[Ii]n|[Oo]p) (?:de |het )?)?(?:(?:[Ss]traat(?:naam)?|[Aa]dres)[: ]+)?(?<![\p{L}])(?!(?:Onderweg|Omweg|Uitweg)(?![\p{L}]))((?:(?:Van|De|Den|Het|Prins|Prinses|Koning|Koningin|Sint|Burgemeester|Jan|Oude|Nieuwe|Lange|Korte) (?:(?:der|den|de|van) )?)?[A-Z][\p{L}'-]*(?:straat|laan|weg|plein|gracht|kade|dijk|hof|dreef|singel|steeg|markt|plantsoen|dam))(?![\p{L}])(?: (?:(?:huis)?nummer )?(\d+[a-z]?)(?![\p{L}\d])(?! (?:uur|uren|x )))?/u;
   const mailDeel = s => s.replace(/ punt /gi, '.').replace(/ streepje /gi, '-').replace(/ /g, '').toLowerCase();
+
+  // Maakt van gesproken zinnen een korte, nette omschrijving. Vaste regels, dus niet elke zin wordt herschreven.
+  const GEDAAN = 'vervangen|gerepareerd|hersteld|vernieuwd|geplaatst|gemonteerd|aangesloten|ontstopt';
+  function netjes(tekst) {
+    let s = schoon(tekst)
+      .replace(/(^|[.!?] )(?:(?:ja|nou|oke|oké|dus|eh+|uhm+|en|daar)(?![\p{L}])[,]? ?)+/giu, '$1')
+      .replace(re(`(?<![\\p{L}])(?:ze|zij|hij|de klant|die) (?:had|hadden|heeft|hebben) (?:last van )?(?:een )?(lekkage|verstopping|storing)[,.]? (?:en )?(?:ik heb |toen |dus )?(?:de |het )?(?=(?:[\\p{L}-]+ ){0,3}?(?:${GEDAAN}))`, 'giu'), 'in verband met $1 ')
+      .replace(re(`(?<![\\p{L}])(een|twee|drie|de|het) ((?:[\\p{L}\\d-]+ ){0,4}?[\\p{L}\\d-]+) heb ik (?:ook )?(${GEDAAN})`, 'giu'), '$1 $2 $3')
+      .replace(/(?<![\p{L}])ik heb (?:ook )?/giu, '')
+      .replace(/([^.!?,]) (?=(?:er (?:is|zijn|werd) |verder |daarnaast ))/giu, '$1. ')
+      .replace(/(?<![\p{L}])ook /giu, '')
+      .replace(/quooker ?(flex|front|fusion)/gi, (m, model) => 'Quooker ' + model[0].toUpperCase() + model.slice(1).toLowerCase())
+      .replace(/hans ?grohe/gi, 'Hansgrohe')
+      .replace(/(?<=[\p{L}\d] )Kraan/gu, 'kraan');
+    s = schoon(s).replace(/(^|[.!?] )(\p{Ll})/gu, (m, voor, letter) => voor + letter.toUpperCase());
+    return s && s + '.';
+  }
 
   const MARKERS = re('(?<![\\p{L}])(klant|werkzaamheden|materialen|materiaal)(?![\\p{L}])', 'giu');
 
@@ -56,6 +73,7 @@
       if (stuk) uit[veld] = stuk;
     });
     if (!uit.werk) uit.werk = schoon(hits.length ? rest.slice(0, hits[0].index) : rest);
+    uit.werk = netjes(uit.werk);
     return uit;
   }
 
@@ -66,7 +84,7 @@
   // Zo schrijft spraakherkenning merken en kleuren soms op.
   const ANDERS = [[/\bhans ?gro(?:he|e|ë)\b/g, 'hansgrohe'], [/\b(?:groe|groë)\b/g, 'grohe'], [/\b(?:cooker|kooker|kwoker|quoker|koeker)\b/g, 'quooker'],
     [/\b(?:tallis|talys)\b/g, 'talis'], [/\b(?:sesis|cesis)\b/g, 'zesis'], [/\b(?:chrome|chromen|chromé)\b/g, 'chroom'], [/\bzwarte\b/g, 'zwart'],
-    [/\bmat ?zwart\b/g, 'mat zwart'], [/\b(?:r ?v ?s|roestvrij staal|roestvrijstalen)\b/g, 'rvs'], [/\bgouden\b/g, 'goud'],
+    [/\bmat ?zwart\b/g, 'mat zwart'], [/\bquooker(flex|front|fusion)\b/g, 'quooker $1'], [/\b(?:r ?v ?s|roestvrij staal|roestvrijstalen)\b/g, 'rvs'], [/\bgouden\b/g, 'goud'],
     [/\bm ?(\d\d)\b/g, 'm$1'], [/\bkeuken kraan\b/g, 'keukenkraan'], [/\bkokend ?water ?kraan\b/g, 'kokendwaterkraan'],
     [/\buittrekbare\b/g, 'uittrekbaar'], [/\bluxere?\b/g, 'luxe']];
   const normaal = s => ANDERS.reduce((t, [zoek, door]) => t.replace(zoek, door), String(s || '').toLowerCase())
