@@ -47,6 +47,7 @@ summary{cursor:pointer;font-weight:700}
 <header><img src="icon-192.png" alt=""><div><b>Werkbon</b><span>Erik met een K</span></div></header>
 <main>
   <button class="mic" id="mic" type="button">Spreek werkbon in</button>
+  <p class="melding" id="micstatus" role="status"></p>
   <p class="hint" id="hint">Zeg bijvoorbeeld: “Twee uur bezig geweest bij familie Jansen, postcode 1234 AA huisnummer 1. Keukenkraan vervangen, rubbertje en lekkage opgelost.”</p>
   <label for="tekst">Wat je zei</label>
   <textarea id="tekst" rows="4" placeholder="Of typ hier, of gebruik de microfoon op je toetsenbord"></textarea>
@@ -73,6 +74,7 @@ summary{cursor:pointer;font-weight:700}
 
   <details><summary>Product toevoegen aan voorraad</summary>
     <button class="mic" id="micP" type="button">Spreek product in</button>
+    <p class="melding" id="micPstatus" role="status"></p>
     <p class="hint">“Product sifon, prijs 15 euro inclusief btw, voorraad 8.”</p>
     <label for="ptekst">Wat je zei</label><textarea id="ptekst" rows="2"></textarea>
     <label for="pnaam">Naam</label><input id="pnaam">
@@ -168,21 +170,39 @@ $('tekst').addEventListener('input', verdeel);
 const Spraak = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
 const stop = () => rec?.stop();
+const FOUT = {
+  "not-allowed":"De microfoon is geblokkeerd. Tik op het slotje naast het adres en zet Microfoon op Toestaan.",
+  "service-not-allowed":"Spraakherkenning staat uit op dit apparaat. Gebruik de microfoon op je toetsenbord.",
+  "audio-capture":"Er is geen microfoon gevonden. Sluit er een aan of kies de juiste in je browserinstellingen.",
+  "network":"De spraakdienst is niet bereikbaar in deze browser. Gebruik gewone Chrome of Edge, of typ.",
+  "no-speech":"Ik hoorde niets. Controleer of de juiste microfoon gekozen is en probeer opnieuw.",
+  "language-not-supported":"Nederlands wordt hier niet ondersteund. Gebruik de microfoon op je toetsenbord.",
+};
 function microfoon(knop, vak, na) {
-  const tekstKnop = knop.textContent;
-  if (!Spraak) { knop.disabled = true; return; }
+  const tekstKnop = knop.textContent, status = knop.id + "status";
+  if (!Spraak) { knop.disabled = true; return meld("Deze browser kan niet meeluisteren. Gebruik de microfoon op je toetsenbord.", "fout", status); }
   knop.onclick = () => {
     if (rec) return stop();
     const basis = vak.value.trim();
+    let gehoord = false, fout = "";
     rec = new Spraak();
-    rec.lang = 'nl-NL'; rec.continuous = true; rec.interimResults = true;
+    rec.lang = "nl-NL"; rec.continuous = true; rec.interimResults = true;
+    rec.onstart = () => meld("Microfoon start…", "", status);
+    rec.onaudiostart = () => meld("Ik luister. Praat maar.", "goed", status);
+    rec.onspeechstart = () => meld("Ik hoor je…", "goed", status);
     rec.onresult = e => {
-      vak.value = (basis + ' ' + Array.from(e.results).map(r => r[0].transcript.trim()).join(' ')).trim(); na();
+      gehoord = true;
+      vak.value = (basis + " " + Array.from(e.results).map(r => r[0].transcript.trim()).join(" ")).trim(); na();
     };
-    rec.onerror = e => meld(e.error==='not-allowed' ? 'Geef de browser toestemming voor de microfoon.' : 'Luisteren lukte niet (' + e.error + '). Typen kan ook.', 'fout');
-    rec.onend = () => { rec = null; knop.classList.remove('live'); knop.textContent = tekstKnop; };
-    try { rec.start(); knop.classList.add('live'); knop.textContent = 'Stop'; }
-    catch { rec = null; meld('De microfoon kon niet starten.', 'fout'); }
+    rec.onerror = e => { fout = FOUT[e.error] || "Luisteren lukte niet (" + e.error + "). Typen kan ook."; };
+    rec.onend = () => {
+      rec = null; knop.classList.remove("live"); knop.textContent = tekstKnop;
+      if (fout) meld(fout, "fout", status);
+      else if (gehoord) meld("Klaar. Controleer de velden hieronder.", "goed", status);
+      else meld("Gestopt zonder tekst. Controleer je microfoon of gebruik die op je toetsenbord.", "fout", status);
+    };
+    try { rec.start(); knop.classList.add("live"); knop.textContent = "Stop"; }
+    catch (err) { rec = null; meld("De microfoon kon niet starten: " + err.message, "fout", status); }
   };
 }
 const verdeelProduct = () => {
@@ -192,7 +212,6 @@ const verdeelProduct = () => {
 $('ptekst').oninput = verdeelProduct;
 microfoon($('mic'), $('tekst'), verdeel);
 microfoon($('micP'), $('ptekst'), verdeelProduct);
-if (!Spraak) $('hint').textContent = 'Deze browser kan niet meeluisteren. Gebruik de microfoon op je toetsenbord in het tekstvak hieronder.';
 
 $('bon').onsubmit = async e => {
   e.preventDefault(); stop();
