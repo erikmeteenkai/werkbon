@@ -28,7 +28,7 @@ input,textarea{width:100%;min-width:0;background:var(--card);border:2px solid va
 textarea{resize:vertical}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 h2{font-size:19px;margin:22px 0 6px}
-.regel{display:grid;grid-template-columns:54px 1fr 82px 42px;gap:6px;margin-bottom:6px}
+.regel{display:grid;grid-template-columns:64px 1fr 42px;gap:6px;margin-bottom:12px}.regel .naam{grid-column:1/-1;width:100%}
 .regel select{min-width:0;border:2px solid var(--line);border-radius:10px;background:var(--card);font:inherit}.regel select.open{border-color:var(--orange)}
 .regel button{padding:0;border-color:var(--line)}
 .kopje{font-size:13px;color:var(--mute);margin:0 0 2px}
@@ -65,7 +65,7 @@ summary{cursor:pointer;font-weight:700}
     <label for="werk">Werkzaamheden</label><textarea id="werk" rows="3" required></textarea>
     <label for="uren">Uren</label><input id="uren" inputmode="decimal">
     <h2>Onderdelen</h2>
-    <div class="regel kopje"><span>Aantal</span><span>Omschrijving</span><span>Prijs ex.</span><span></span></div>
+    <div class="regel kopje"><span>Aantal</span><span>Prijs excl. btw per stuk</span><span></span></div>
     <div id="regels"></div>
     <button type="button" id="erbij">Onderdeel toevoegen</button>
     <label class="check"><input type="checkbox" id="klein"> Klein materiaal (rubbertjes, schroeven, moeren)</label>
@@ -96,6 +96,16 @@ let producten = [
   {id:'1', naam:'Keukenkraan Basis', zoekwoorden:'keukenkraan,keuken kraan,mengkraan', prijs:89, voorraad:5},
   {id:'6', naam:'Keukenkraan Uittrekbaar', zoekwoorden:'keukenkraan,keuken kraan,mengkraan', prijs:149, voorraad:3},
   {id:'7', naam:'Keukenkraan Luxe', zoekwoorden:'keukenkraan,keuken kraan,mengkraan', prijs:229, voorraad:2},
+  {id:'k0', naam:'Quooker Flex Chroom', zoekwoorden:'keukenkraan', prijs:1152.89, voorraad:2},
+  {id:'k1', naam:'Quooker Flex Zwart', zoekwoorden:'keukenkraan', prijs:1479.34, voorraad:1},
+  {id:'k2', naam:'Quooker Fusion Chroom', zoekwoorden:'keukenkraan', prijs:1152.89, voorraad:2},
+  {id:'k3', naam:'Quooker Front RVS', zoekwoorden:'keukenkraan', prijs:1297.52, voorraad:1},
+  {id:'k4', naam:'Grohe Red', zoekwoorden:'keukenkraan', prijs:764.46, voorraad:1},
+  {id:'k5', naam:'Grohe Minta', zoekwoorden:'keukenkraan', prijs:146.28, voorraad:4},
+  {id:'k6', naam:'hansgrohe Talis M54 Chroom', zoekwoorden:'keukenkraan', prijs:165.29, voorraad:3},
+  {id:'k7', naam:'hansgrohe Talis M54 Mat Zwart', zoekwoorden:'keukenkraan', prijs:206.61, voorraad:2},
+  {id:'k8', naam:'hansgrohe Focus M41 RVS', zoekwoorden:'keukenkraan', prijs:164.46, voorraad:3},
+  {id:'k9', naam:'hansgrohe Zesis M33 Mat Zwart', zoekwoorden:'keukenkraan', prijs:114.05, voorraad:3},
   {id:'2', naam:'Koppeling', zoekwoorden:'koppelingen,knelkoppeling,knelkoppelingen', prijs:6.5, voorraad:30},
   {id:'3', naam:'Sifon', zoekwoorden:'sifons', prijs:14.95, voorraad:8},
   {id:'4', naam:'Flexibele slang', zoekwoorden:'flexibele slangen,flexslang', prijs:9.5, voorraad:12},
@@ -160,7 +170,8 @@ function toonRegels() {
     }
     const weg = document.createElement('button'); weg.type = 'button'; weg.textContent = '✕'; weg.setAttribute('aria-label', 'Verwijder regel');
     weg.onclick = () => { regels.splice(i, 1); zelf.add('regels'); toonRegels(); reken(); };
-    div.append(veld('aantal', 'Aantal'), naam, veld('prijs', 'Prijs excl. btw'), weg); return div;
+    naam.classList.add('naam');
+    div.append(naam, veld('aantal', 'Aantal'), veld('prijs', 'Prijs excl. btw'), weg); return div;
   }));
 }
 

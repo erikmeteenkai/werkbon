@@ -59,47 +59,83 @@
     return uit;
   }
 
+  // Keukenkranen (zoekwoord "keukenkraan") heten "Merk Model Kleur" en worden apart en streng vergeleken.
+  // Alleen als precies één kraan past bij alles wat je noemt, inclusief het model, kiest de app zelf.
+  const KLEUR = ['chroom', 'zwart', 'rvs', 'mat', 'goud'];
+  const ALGEMEEN = ['keukenkraan', 'kraan', 'mengkraan', 'kokendwaterkraan'];
+  // Zo schrijft spraakherkenning merken en kleuren soms op.
+  const ANDERS = [[/\bhans ?gro(?:he|e|ë)\b/g, 'hansgrohe'], [/\b(?:groe|groë)\b/g, 'grohe'], [/\b(?:cooker|kooker|kwoker|quoker|koeker)\b/g, 'quooker'],
+    [/\b(?:tallis|talys)\b/g, 'talis'], [/\b(?:sesis|cesis)\b/g, 'zesis'], [/\b(?:chrome|chromen|chromé)\b/g, 'chroom'], [/\bzwarte\b/g, 'zwart'],
+    [/\bmat ?zwart\b/g, 'mat zwart'], [/\b(?:r ?v ?s|roestvrij staal|roestvrijstalen)\b/g, 'rvs'], [/\bgouden\b/g, 'goud'],
+    [/\bm ?(\d\d)\b/g, 'm$1'], [/\bkeuken kraan\b/g, 'keukenkraan'], [/\bkokend ?water ?kraan\b/g, 'kokendwaterkraan'],
+    [/\buittrekbare\b/g, 'uittrekbaar'], [/\bluxere?\b/g, 'luxe']];
+  const normaal = s => ANDERS.reduce((t, [zoek, door]) => t.replace(zoek, door), String(s || '').toLowerCase())
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const woordenVan = s => normaal(s).split(/[^a-z0-9]+/).filter(Boolean);
+  const isKraan = p => woordenVan(p.naam + ' ' + String(p.zoekwoorden || '').replace(/,/g, ' ')).includes('keukenkraan');
+
+  function zoekKranen(tekst, kranen) {
+    const info = kranen.map(p => {
+      const w = woordenVan(p.naam).filter(x => !ALGEMEEN.includes(x));
+      const merk = woordenVan(p.naam)[0] === 'keukenkraan' ? '' : w[0];
+      return {p, woorden:new Set(w), merk, model:new Set(w.filter(x => x !== merk && !KLEUR.includes(x)))};
+    });
+    const bekend = new Set(info.flatMap(k => [...k.woorden]));
+    // Deze woorden wijzen ook zonder "keukenkraan" op een kraan.
+    const trigger = new Set(info.filter(k => k.merk).flatMap(k => [k.merk, ...k.model]));
+    const genoemd = [];
+    // "de oude kraan" telt niet: die gaat eruit.
+    for (const zin of normaal(tekst).split(/[.;,!?](?!\d)| en | maar | door | voor /)) {
+      const w = zin.split(/[^a-z0-9]+/).filter(Boolean);
+      if (w.includes('oude') || w.includes('oud')) continue;
+      const raak = [...new Set(w.filter(x => bekend.has(x)))];
+      const algemeen = w.some(x => ALGEMEEN.includes(x) && x !== 'kraan');
+      if (!algemeen && !raak.some(x => trigger.has(x))) continue;
+      let i = w.findIndex(x => bekend.has(x) || ALGEMEEN.includes(x));
+      while (i > 0 && (bekend.has(w[i - 1]) || ALGEMEEN.includes(w[i - 1]))) i--;
+      const aantal = i > 0 && new RegExp('^' + G + '$').test(w[i - 1]) ? num(w[i - 1]) : 1;
+      genoemd.push({raak, aantal});
+    }
+    const uit = [];
+    for (const {raak, aantal} of genoemd.sort((a, b) => b.raak.length - a.raak.length)) {
+      // Beste kanshebbers: eerst op model, dan op het totaal aantal woorden dat klopt.
+      const score = k => raak.reduce((s, x) => s + (k.model.has(x) ? 10 : k.woorden.has(x) ? 1 : 0), 0);
+      const hoogste = Math.max(0, ...info.map(score));
+      const beste = info.filter(k => score(k) === hoogste);
+      const zeker = raak.length && beste.length === 1 && raak.every(x => beste[0].woorden.has(x)) && raak.some(x => beste[0].model.has(x));
+      const ids = beste.map(k => k.p.id);
+      const al = uit.find(r => r.kraanIds.some(id => ids.includes(id)));
+      if (al) { al.aantal = Math.max(al.aantal, aantal); continue; }
+      if (!raak.length && uit.length) continue;
+      const merken = new Set(beste.map(k => k.merk));
+      uit.push(zeker
+        ? {id:beste[0].p.id, naam:beste[0].p.naam, prijs:beste[0].p.prijs, aantal, los:false, kraanIds:ids}
+        : {id:'', naam:(merken.size === 1 && beste[0].merk ? beste[0].merk + ' ' : '') + 'keukenkraan', prijs:'', aantal, los:false, keuzes:ids, kraanIds:ids});
+    }
+    return uit.map(({kraanIds, ...r}) => r);
+  }
+
   // Zoekt producten uit de lijst in de tekst, met het aantal dat ervoor staat.
-  // Past een woord bij meerdere typen en noem je het type niet, dan komt er een keuzeregel.
   function zoekProducten(tekst, producten) {
     let t = ' ' + String(tekst || '').toLowerCase() + ' ';
     const woorden = new Map();
-    for (const p of producten) {
+    for (const p of producten.filter(p => !isKraan(p))) {
       for (const w of [p.naam, ...String(p.zoekwoorden || '').split(',')].map(w => w.trim().toLowerCase()).filter(Boolean)) {
-        if (!woorden.has(w)) woorden.set(w, new Set());
-        woorden.get(w).add(p);
+        if (!woorden.has(w)) woorden.set(w, p);
       }
     }
     const uit = new Map();
-    for (const [w, set] of [...woorden].sort((a, b) => b[0].length - a[0].length)) {
+    for (const [w, p] of [...woorden].sort((a, b) => b[0].length - a[0].length)) {
       const zoek = re(`(?<![\\p{L}\\d])(?:(${G}) (?:stuks? |x )?)?${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d])`, 'giu');
-      t = t.replace(zoek, (alles, aantal, plek, heel) => {
-        let kandidaten = [...set];
-        if (kandidaten.length > 1) {
-          // Staat het type vlak voor of na het woord ("luxe keukenkraan", "keukenkraan type luxe")?
-          const buurt = heel.slice(Math.max(0, plek - 25), plek + alles.length + 30).split(/[^\p{L}\d]+/u);
-          const raak = kandidaten.filter(p => {
-            const type = p.naam.toLowerCase().split(' ').filter(x => !w.split(' ').includes(x) && !w.includes(x));
-            // "uittrekbare" telt ook als "uittrekbaar".
-            const stam = s => s.replace(/e$/, "").replace(/aa|ee|oo|uu/g, m => m[0]);
-            return type.length && type.every(x => buurt.some(b => stam(b) === stam(x)));
-          });
-          if (raak.length === 1) kandidaten = raak;
-        }
-        const een = kandidaten.length === 1 ? kandidaten[0] : null;
-        // Al een regel voor een van deze typen? Dan geen tweede keuzeregel.
-        if (!een && kandidaten.some(p => uit.has(p.id))) return ' | ';
-        const sleutel = een ? een.id : 'keuze:' + kandidaten.map(p => p.id).join(',');
-        const regel = uit.get(sleutel) || (een
-          ? {id:een.id, naam:een.naam, prijs:een.prijs, aantal:0, los:false}
-          : {id:'', naam:w, prijs:'', aantal:0, los:false, keuzes:kandidaten.map(p => p.id)});
+      t = t.replace(zoek, (alles, aantal) => {
+        const regel = uit.get(p.id) || {id:p.id, naam:p.naam, prijs:p.prijs, aantal:0, los:false};
         // Dezelfde naam twee keer noemen telt niet dubbel; een genoemd aantal wint.
         regel.aantal = Math.max(regel.aantal, aantal ? num(aantal) : 1);
-        uit.set(sleutel, regel);
+        uit.set(p.id, regel);
         return ' | ';
       });
     }
-    return [...uit.values()];
+    return [...zoekKranen(tekst, producten.filter(isKraan)), ...uit.values()];
   }
 
   const KLEIN = /rubbertje|ringetje|schroef|schroeven|schroefje|boutje|bouten|moertje|moeren|klein (?:materiaal|gereedschap)|pakking/i;
