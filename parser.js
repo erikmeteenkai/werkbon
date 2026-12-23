@@ -47,19 +47,42 @@
   }
 
   // Zoekt producten uit de lijst in de tekst, met het aantal dat ervoor staat.
+  // Past een woord bij meerdere typen en noem je het type niet, dan komt er een keuzeregel.
   function zoekProducten(tekst, producten) {
     let t = ' ' + String(tekst || '').toLowerCase() + ' ';
-    const woorden = producten.flatMap(p => [p.naam, ...String(p.zoekwoorden || '').split(',')]
-      .map(w => w.trim().toLowerCase()).filter(Boolean).map(w => ({w, p})))
-      .sort((a, b) => b.w.length - a.w.length);
+    const woorden = new Map();
+    for (const p of producten) {
+      for (const w of [p.naam, ...String(p.zoekwoorden || '').split(',')].map(w => w.trim().toLowerCase()).filter(Boolean)) {
+        if (!woorden.has(w)) woorden.set(w, new Set());
+        woorden.get(w).add(p);
+      }
+    }
     const uit = new Map();
-    for (const {w, p} of woorden) {
+    for (const [w, set] of [...woorden].sort((a, b) => b[0].length - a[0].length)) {
       const zoek = re(`(?<![\\p{L}\\d])(?:(${G}) (?:stuks? |x )?)?${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d])`, 'giu');
-      t = t.replace(zoek, (alles, aantal) => {
-        const regel = uit.get(p.id) || {id:p.id, naam:p.naam, prijs:p.prijs, aantal:0, los:false};
+      t = t.replace(zoek, (alles, aantal, plek, heel) => {
+        let kandidaten = [...set];
+        if (kandidaten.length > 1) {
+          // Staat het type vlak voor of na het woord ("luxe keukenkraan", "keukenkraan type luxe")?
+          const buurt = heel.slice(Math.max(0, plek - 25), plek + alles.length + 30).split(/[^\p{L}\d]+/u);
+          const raak = kandidaten.filter(p => {
+            const type = p.naam.toLowerCase().split(' ').filter(x => !w.split(' ').includes(x) && !w.includes(x));
+            // "uittrekbare" telt ook als "uittrekbaar".
+            const stam = s => s.replace(/e$/, "").replace(/aa|ee|oo|uu/g, m => m[0]);
+            return type.length && type.every(x => buurt.some(b => stam(b) === stam(x)));
+          });
+          if (raak.length === 1) kandidaten = raak;
+        }
+        const een = kandidaten.length === 1 ? kandidaten[0] : null;
+        // Al een regel voor een van deze typen? Dan geen tweede keuzeregel.
+        if (!een && kandidaten.some(p => uit.has(p.id))) return ' | ';
+        const sleutel = een ? een.id : 'keuze:' + kandidaten.map(p => p.id).join(',');
+        const regel = uit.get(sleutel) || (een
+          ? {id:een.id, naam:een.naam, prijs:een.prijs, aantal:0, los:false}
+          : {id:'', naam:w, prijs:'', aantal:0, los:false, keuzes:kandidaten.map(p => p.id)});
         // Dezelfde naam twee keer noemen telt niet dubbel; een genoemd aantal wint.
         regel.aantal = Math.max(regel.aantal, aantal ? num(aantal) : 1);
-        uit.set(p.id, regel);
+        uit.set(sleutel, regel);
         return ' | ';
       });
     }

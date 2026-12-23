@@ -29,6 +29,7 @@ textarea{resize:vertical}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 h2{font-size:19px;margin:22px 0 6px}
 .regel{display:grid;grid-template-columns:54px 1fr 82px 42px;gap:6px;margin-bottom:6px}
+.regel select{min-width:0;border:2px solid var(--orange);border-radius:10px;background:var(--card);font:inherit}
 .regel button{padding:0;border-color:var(--line)}
 .kopje{font-size:13px;color:var(--mute);margin:0 0 2px}
 .check{display:flex;gap:10px;align-items:center;font-weight:400}.check input{width:22px;height:22px}
@@ -102,7 +103,9 @@ const bonId = String(Date.now()) + Math.random().toString(36).slice(2);
 // Voorbeeldwaarden voor de demostand; met koppeling komen ze uit de spreadsheet.
 let inst = {uurtarief:65, voorrijkosten:35, kleinmateriaal:7.5, btw:21};
 let producten = [
-  {id:'1', naam:'Keukenkraan', zoekwoorden:'mengkraan', prijs:89, voorraad:5},
+  {id:'1', naam:'Keukenkraan Basis', zoekwoorden:'keukenkraan,keuken kraan,mengkraan', prijs:89, voorraad:5},
+  {id:'6', naam:'Keukenkraan Uittrekbaar', zoekwoorden:'keukenkraan,keuken kraan,mengkraan', prijs:149, voorraad:3},
+  {id:'7', naam:'Keukenkraan Luxe', zoekwoorden:'keukenkraan,keuken kraan,mengkraan', prijs:229, voorraad:2},
   {id:'2', naam:'Koppeling', zoekwoorden:'koppelingen,knelkoppeling,knelkoppelingen', prijs:6.5, voorraad:30},
   {id:'3', naam:'Sifon', zoekwoorden:'sifons', prijs:14.95, voorraad:8},
   {id:'4', naam:'Flexibele slang', zoekwoorden:'flexibele slangen,flexslang', prijs:9.5, voorraad:12},
@@ -140,6 +143,17 @@ function toonRegels() {
   $('regels').replaceChildren(...regels.map((r, i) => {
     const div = document.createElement('div'); div.className = 'regel';
     for (const [k, label] of [['aantal','Aantal'],['naam','Omschrijving'],['prijs','Prijs excl. btw']]) {
+      if (k === 'naam' && r.keuzes) {
+        const kies = document.createElement('select'); kies.id = k + i; kies.setAttribute('aria-label', 'Type');
+        kies.add(new Option('Kies type ' + r.naam + '…', ''));
+        producten.filter(p => r.keuzes.includes(p.id)).forEach(p => kies.add(new Option(p.naam + ' (' + euro(p.prijs) + ')', p.id)));
+        kies.value = r.id;
+        kies.onchange = () => {
+          const p = producten.find(x => x.id === kies.value);
+          r.id = p ? p.id : ''; r.prijs = p ? p.prijs : ''; zelf.add('regels'); toonRegels(); reken();
+        };
+        div.append(kies); continue;
+      }
       const inp = document.createElement('input');
       inp.id = k + i; inp.setAttribute('aria-label', label); if (k !== 'naam') inp.inputMode = 'decimal';
       inp.value = typeof r[k] === 'number' ? nl(r[k]) : r[k];
@@ -216,12 +230,14 @@ microfoon($('micP'), $('ptekst'), verdeelProduct);
 $('bon').onsubmit = async e => {
   e.preventDefault(); stop();
   if (!SCRIPT_URL) return meld('Demostand: nog niet gekoppeld aan Google, dus niets verstuurd of afgeboekt.');
+  const zonderType = regels.find(r => r.keuzes && !r.id);
+  if (zonderType) return meld('Kies eerst het type ' + zonderType.naam + '.', 'fout');
   const zonderPrijs = regels.find(r => r.naam && r.prijs === '' && !num($('bedrag').value));
   if (zonderPrijs) return meld('Vul een prijs in bij "' + zonderPrijs.naam + '".', 'fout');
   $('verstuur').disabled = true; meld('Werkbon wordt gemaakt…');
   try {
     const res = await api({actie:'bon', id:bonId, ...Object.fromEntries(VELDEN.map(v => [v, $(v).value.trim()])),
-      klein:$('klein').checked, regels:regels.filter(r => r.naam).map(r => ({id:r.id, naam:r.naam, aantal:num(r.aantal), prijs:num(r.prijs)}))});
+      klein:$('klein').checked, regels:regels.filter(r => r.naam).map(r => ({id:r.id, naam:r.keuzes ? producten.find(p => p.id === r.id).naam : r.naam, aantal:num(r.aantal), prijs:num(r.prijs)}))});
     meld(`Opgeslagen als ${res.nummer}. ${res.waarschuwing || ''} `, 'goed');
     if (/^https:\/\/drive\.google\.com\//.test(res.pdf||'')) {
       const a = document.createElement('a'); a.href = res.pdf; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open PDF';
