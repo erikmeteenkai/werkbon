@@ -29,7 +29,12 @@ textarea{resize:vertical}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 h2{font-size:19px;margin:22px 0 6px}
 .regel{display:grid;grid-template-columns:64px 1fr 42px;gap:6px;margin-bottom:12px}.regel .naam{grid-column:1/-1;width:100%}
-.regel select{min-width:0;border:2px solid var(--line);border-radius:10px;background:var(--card);font:inherit}.regel select.open{border-color:var(--orange)}
+.regel select{min-width:0;border:2px solid var(--line);border-radius:10px;background:var(--card);font:inherit}.regel select.open{border:3px solid #b3261e;background:#fdecea;color:#b3261e;font-weight:700;padding:8px}
+.kies{grid-column:1/-1;margin:0;color:#b3261e;font-weight:700;font-size:15px}
+#demobon{background:var(--card);border-radius:10px;padding:16px;margin:12px 0;border-top:6px solid var(--orange)}
+#demobon header{background:none;color:var(--ink);border:0;padding:0 0 10px}
+#demobon h3{margin:12px 0 4px;font-size:13px;color:var(--orange);text-transform:uppercase}
+#demobon p{margin:0;white-space:pre-line}#demobon table td{padding:4px 0}#demobon td+td{padding-left:10px}
 .regel button{padding:0;border-color:var(--line)}
 .kopje{font-size:13px;color:var(--mute);margin:0 0 2px}
 .check{display:flex;gap:10px;align-items:center;font-weight:400}.check input{width:22px;height:22px}
@@ -62,7 +67,7 @@ summary{cursor:pointer;font-weight:700}
     <label for="postcode">Postcode</label><input id="postcode">
     <label for="telefoon">Telefoon (mag leeg)</label><input id="telefoon" type="tel">
     <label for="email">E-mail (mag leeg)</label><input id="email" type="email">
-    <label for="werk">Werkzaamheden (dit leest de klant)</label><textarea id="werk" rows="3" required></textarea>
+    <label for="werk">Werkzaamheden (dit leest de klant)</label><textarea id="werk" rows="5" required></textarea>
     <label for="uren">Uren</label><input id="uren" inputmode="decimal">
     <h2>Onderdelen</h2>
     <div class="regel kopje"><span>Aantal</span><span>Prijs excl. btw per stuk</span><span></span></div>
@@ -76,6 +81,7 @@ summary{cursor:pointer;font-weight:700}
     <button class="donker" id="verstuur" type="submit">Gecontroleerd, verstuur</button>
   </form>
   <p class="melding" id="melding" role="status"></p>
+  <div id="demobon" hidden></div>
   <button id="nieuw" type="button">Nieuwe werkbon</button>
 
   <details><summary>Instellingen</summary>
@@ -174,7 +180,9 @@ function toonRegels() {
     const weg = document.createElement('button'); weg.type = 'button'; weg.textContent = '✕'; weg.setAttribute('aria-label', 'Verwijder regel');
     weg.onclick = () => { regels.splice(i, 1); zelf.add('regels'); toonRegels(); omschrijf(); reken(); };
     naam.classList.add('naam');
-    div.append(naam, veld('aantal', 'Aantal'), veld('prijs', 'Prijs excl. btw'), weg); return div;
+    div.append(naam, veld('aantal', 'Aantal'), veld('prijs', 'Prijs excl. btw'), weg);
+    if (r.keuzes && !r.id) { const p = document.createElement('p'); p.className = 'kies'; p.textContent = '▲ Kies welke ' + r.naam + ' het is'; div.append(p); }
+    return div;
   }));
 }
 
@@ -197,12 +205,12 @@ microfoon($('mic'), $('tekst'), verdeel);
 
 $('bon').onsubmit = async e => {
   e.preventDefault(); stop();
-  if (!SCRIPT_URL) return meld('Demostand: nog niet gekoppeld aan Google, dus niets verstuurd of afgeboekt.');
-  if (!$('uren').value.trim()) return meld('Vul de uren in (0 als je geen arbeid rekent).', 'fout');
   const zonderType = regels.find(r => r.keuzes && !r.id);
   if (zonderType) return meld('Kies eerst het type ' + zonderType.naam + '.', 'fout');
   const zonderPrijs = regels.find(r => r.naam && r.prijs === '');
   if (zonderPrijs) return meld('Vul een prijs in bij "' + zonderPrijs.naam + '".', 'fout');
+  if (demo()) return toonDemobon();
+  if (!$('uren').value.trim()) return meld('Vul de uren in (0 als je geen arbeid rekent).', 'fout');
   $('verstuur').disabled = true; meld('Werkbon wordt gemaakt…');
   try {
     const res = await api({actie:'bon', id:bonId, ...Object.fromEntries(VELDEN.map(v => [v, $(v).value.trim()])),
@@ -219,12 +227,37 @@ $('bon').onsubmit = async e => {
   $('verstuur').disabled = false;
 };
 
+// Zonder sleutel: de bon alleen op het scherm, er wordt niets opgeslagen.
+const demo = () => !SCRIPT_URL || !store('werkbon-sleutel');
+function knop() { $('verstuur').textContent = demo() ? 'Toon de werkbon (demo)' : 'Gecontroleerd, verstuur'; }
+function toonDemobon() {
+  const el = (soort, tekst) => { const x = document.createElement(soort); x.textContent = tekst || ''; return x; };
+  const bon = $('demobon');
+  const kop = document.createElement('header'), logo = el('img'), naam = el('div');
+  logo.src = 'icon-192.png'; logo.alt = ''; naam.append(el('b', 'Erik met een K'), el('span', 'Werkbon (demo) · ' + new Date().toLocaleDateString('nl-NL')));
+  kop.append(logo, naam);
+  const adres = [[$('straat').value, $('huisnummer').value].filter(Boolean).join(' '), $('postcode').value].filter(Boolean).join(', ');
+  const posten = [
+    ...(num($('uren').value) ? [['Arbeid (' + $('uren').value + ' uur)', num($('uren').value) * inst.uurtarief]] : []),
+    ...regels.filter(r => r.naam).map(r => [nl(num(r.aantal)) + '× ' + r.naam, num(r.aantal) * num(r.prijs)]),
+    ...(inst.voorrijkosten ? [['Voorrijkosten', inst.voorrijkosten]] : []),
+    ...($('klein').checked ? [['Klein materiaal', inst.kleinmateriaal]] : [])];
+  const tabel = document.createElement('table');
+  posten.forEach(([oms, bedrag]) => { const tr = tabel.insertRow(); tr.insertCell().textContent = oms; tr.insertCell().textContent = euro(bedrag); });
+  const totaal = $('som').cloneNode(true); totaal.removeAttribute('id');
+  [...totaal.rows].slice(0, 3).forEach(r => r.remove());
+  const t2 = document.createElement('table'); t2.append(totaal);
+  bon.replaceChildren(kop, el('h3', 'Klant'), el('p', [$('klant').value, adres, $('telefoon').value].filter(Boolean).join('\n')),
+    el('h3', 'Werkzaamheden'), el('p', $('werk').value), el('h3', 'Specificatie (excl. btw)'), tabel, el('h3', 'Totaal'), t2);
+  bon.hidden = false; meld(''); bon.scrollIntoView({behavior:'smooth'});
+}
+
 $('nieuw').onclick = () => { stop(); location.reload(); };
 const hash = new URLSearchParams(location.hash.slice(1));
 if (hash.get('sleutel')) { store('werkbon-sleutel', hash.get('sleutel')); history.replaceState(null,'',location.pathname); }
 $('sleutel').value = store('werkbon-sleutel');
-$('sleutel').onchange = e => { store('werkbon-sleutel', e.target.value.trim()); laadCatalogus(); };
-reken(); laadCatalogus();
+$('sleutel').onchange = e => { store('werkbon-sleutel', e.target.value.trim()); knop(); laadCatalogus(); };
+knop(); reken(); laadCatalogus();
 </script>
 </body>
 </html>

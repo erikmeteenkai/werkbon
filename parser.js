@@ -43,10 +43,13 @@
     return s && s + '.';
   }
 
+  // Wat spraakherkenning er soms van maakt.
+  const verbeter = s => String(s || '').replace(/keuken ?(?:raam|kraam|graan|kraag|kraan)(?![\p{L}])/giu, 'keukenkraan').replace(/(?<![\p{L}])kraam(?![\p{L}])/giu, 'kraan');
+
   const MARKERS = re('(?<![\\p{L}])(klant|werkzaamheden|materialen|materiaal)(?![\\p{L}])', 'giu');
 
   function ontleed(tekst) {
-    let rest = String(tekst || '').replace(/\s+/g, ' ').trim();
+    let rest = verbeter(tekst).replace(/\s+/g, ' ').trim();
     const uit = {klant:'', straat:'', telefoon:'', email:'', postcode:'', huisnummer:'', werk:'', materialen:'', uren:'', bedrag:''};
     const pak = (naam, waarde) => {
       const m = rest.match(PATROON[naam]);
@@ -108,9 +111,13 @@
     for (const zin of normaal(tekst).split(/[.;,!?](?!\d)| en | maar | door | voor /)) {
       const w = zin.split(/[^a-z0-9]+/).filter(Boolean);
       if (w.includes('oude') || w.includes('oud')) continue;
+      // "rubber van de kraan" is geen nieuwe kraan.
+      if (/(rubber\w*|ringetje|pakking|mousseur|afdichting) (van|aan|in|op) (de |een )?(keuken)?kraan/.test(zin)) continue;
+      // Alleen "kraan" telt als erbij staat dat hij vervangen of geplaatst is.
+      const nieuw = w.includes('kraan') && w.some(x => ['vervangen', 'geplaatst', 'gemonteerd', 'geinstalleerd', 'nieuwe'].includes(x));
       const raak = [...new Set(w.filter(x => bekend.has(x)))];
       const algemeen = w.some(x => ALGEMEEN.includes(x) && x !== 'kraan');
-      if (!algemeen && !raak.some(x => trigger.has(x))) continue;
+      if (!algemeen && !nieuw && !raak.some(x => trigger.has(x))) continue;
       let i = w.findIndex(x => bekend.has(x) || ALGEMEEN.includes(x));
       while (i > 0 && (bekend.has(w[i - 1]) || ALGEMEEN.includes(w[i - 1]))) i--;
       const aantal = i > 0 && new RegExp('^' + G + '$').test(w[i - 1]) ? num(w[i - 1]) : 1;
@@ -139,34 +146,40 @@
   const DINGEN = 'kraan|sifon|afvoer|leiding|toilet|wasbak|gootsteen|boiler|cv-ketel|ketel|radiator|thermostaat|douche|warmtepomp|stopkraan|vaatwasser|dakgoot';
   const ACTIES = 'vervangen|gerepareerd|hersteld|ontstopt|bijgevuld|ontlucht|afgesteld|schoongemaakt|gecontroleerd|aangesloten';
   function samenvatting(tekst, regels) {
-    const t = String(tekst || '').toLowerCase();
+    const t = verbeter(tekst).toLowerCase();
     const hoofd = s => s.charAt(0).toUpperCase() + s.slice(1);
     const zinnen = [];
+    const kraan = /(?<![\p{L}])(keuken)?kraan(?![\p{L}])/u.exec(t);
     const klacht = t.match(/(?<![\p{L}])(lekkage|verstopping|storing)(?![\p{L}])/u);
     if (klacht) {
-      const waar = t.match(re(klacht[1] + ' (?:aan|met|van|bij|in) (?:een |de |het )?(' + DINGEN + ')(?![\\p{L}])'));
-      zinnen.push('Aanleiding: ' + klacht[1] + (waar ? ' aan de ' + waar[1] : '') + '.');
+      const genoemd = t.match(re(klacht[1] + ' (?:aan|met|van|bij|in) (?:een |de |het )?(' + DINGEN + '|keukenkraan)(?![\\p{L}])'));
+      const waar = genoemd ? genoemd[1] : kraan ? kraan[0] : '';
+      const wat = klacht[1] + (waar ? ' aan de ' + waar : '');
+      zinnen.push(/(?<![\p{L}])(opgelost|verholpen|gerepareerd|gemaakt)(?![\p{L}])/u.test(t) ? hoofd(wat) + ' verholpen.' : 'Melding: ' + wat + '.');
     }
-    const delen = (regels || []).filter(r => r.naam).map(r => {
-      // "grohe keukenkraan" zolang het model nog niet gekozen is.
-      const naam = r.naam.replace(/^grohe/, 'Grohe');
-      return (num(r.aantal) > 1 ? nl(num(r.aantal)) + '× ' : '') + naam;
-    });
+    const lijst = (regels || []).filter(r => r.naam);
+    const open = r => r.keuzes && !r.id;
+    const aantal = r => num(r.aantal) > 1 ? nl(num(r.aantal)) + '× ' : '';
+    const delen = lijst.filter(r => !open(r)).map(r => aantal(r) + r.naam);
     // Handelingen zonder bijbehorend onderdeel, bijvoorbeeld "afvoer ontstopt".
     const gedaan = new Set();
     for (const stuk of t.split(/[.;!?]| en | maar /)) {
       const actie = stuk.match(re('(?<![\\p{L}])(' + ACTIES + ')(?![\\p{L}])'));
       const ding = stuk.match(re('(?<![\\p{L}-])(' + DINGEN + ')(?![\\p{L}])'));
-      if (actie && ding && !delen.some(d => d.toLowerCase().includes(ding[1]))) gedaan.add(hoofd(ding[1]) + ' ' + actie[1] + '.');
+      if (actie && ding && !lijst.some(r => r.naam.toLowerCase().includes(ding[1]))) gedaan.add(hoofd(ding[1]) + ' ' + actie[1] + '.');
     }
     zinnen.push(...gedaan);
+    // Type nog niet gekozen: wel vertellen dat er een nieuwe komt.
+    lijst.filter(open).forEach(r => zinnen.push((num(r.aantal) > 1 ? nl(num(r.aantal)) + ' nieuwe keukenkranen' : 'Eén nieuwe keukenkraan') + ' geplaatst.'));
     if (delen.length) zinnen.push('Geplaatst: ' + delen.join(', ').replace(/, ([^,]*)$/, ' en $1') + '.');
+    if (/(?<![\p{L}])(rubber(tje)?s?|pakking(en)?|afdichting)(?![\p{L}])/u.test(t)) zinnen.push('Rubber/afdichting meegenomen als klein materiaal.');
     return zinnen.join('\n');
   }
 
   // Zoekt producten uit de lijst in de tekst, met het aantal dat ervoor staat.
   function zoekProducten(tekst, producten) {
-    let t = ' ' + String(tekst || '').toLowerCase() + ' ';
+    tekst = verbeter(tekst);
+    let t = ' ' + tekst.toLowerCase() + ' ';
     const woorden = new Map();
     for (const p of producten.filter(p => !isKraan(p))) {
       for (const w of [p.naam, ...String(p.zoekwoorden || '').split(',')].map(w => w.trim().toLowerCase()).filter(Boolean)) {
@@ -187,7 +200,7 @@
     return [...zoekKranen(tekst, producten.filter(isKraan)), ...uit.values()];
   }
 
-  const KLEIN = /rubbertje|ringetje|schroef|schroeven|schroefje|boutje|bouten|moertje|moeren|klein (?:materiaal|gereedschap)|pakking/i;
+  const KLEIN = /rubber|ringetje|schroef|schroeven|schroefje|boutje|bouten|moertje|moeren|klein (?:materiaal|gereedschap)|pakking/i;
 
   function bereken({uren, regels, klein, afgesproken}, inst) {
     const arbeid = num(uren) * inst.uurtarief;
