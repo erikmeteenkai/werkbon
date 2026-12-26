@@ -37,6 +37,8 @@ h2{font-size:19px;margin:22px 0 6px}
 #demobon p{margin:0;white-space:pre-line}#demobon table td{padding:4px 0}#demobon td+td{padding-left:10px}
 .regel button{padding:0;border-color:var(--line)}
 .kopje{font-size:13px;color:var(--mute);margin:0 0 2px}
+#fotos,.fotorij{display:flex;gap:10px;flex-wrap:wrap}#fotos div{position:relative}#fotos img,.fotorij img{width:140px;height:140px;object-fit:cover;border-radius:10px}
+#fotos button{position:absolute;top:4px;right:4px;width:36px;padding:4px;background:var(--card)}#fotos:not(:empty){margin-bottom:10px}
 .check{display:flex;gap:10px;align-items:center;font-weight:400}.check input{width:22px;height:22px}
 table{width:100%;border-collapse:collapse;background:var(--card);border-radius:10px;font-variant-numeric:tabular-nums}
 td{padding:6px 12px}td+td{text-align:right;white-space:nowrap}
@@ -79,6 +81,10 @@ summary{cursor:pointer;font-weight:700}
     <label class="check"><input type="checkbox" id="klein"> Klein materiaal (pakkingen, schroeven, moeren)</label>
     <label class="check"><input type="checkbox" id="handtekening"> Handtekeningregel voor de klant op de bon</label>
     <label for="bedrag">Afgesproken totaal incl. btw (leeg = berekenen)</label><input id="bedrag" inputmode="decimal">
+    <h2>Foto's voor je eigen archief</h2>
+    <div id="fotos"></div>
+    <button type="button" id="fotoknop">Foto maken</button>
+    <input type="file" id="camera" accept="image/*" capture="environment" hidden>
     <h2>Berekening</h2>
     <table><tbody id="som"></tbody></table>
     <p class="melding" id="intern" role="status"></p>
@@ -190,6 +196,32 @@ function toonRegels() {
   }));
 }
 
+// Foto's worden verkleind, zodat versturen ook op mobiel internet snel gaat.
+const fotos = [];
+function toonFotos() {
+  $('fotos').replaceChildren(...fotos.map((src, i) => {
+    const div = document.createElement('div'), img = document.createElement('img'), weg = document.createElement('button');
+    img.src = src; img.alt = 'Foto ' + (i + 1); weg.type = 'button'; weg.textContent = '✕'; weg.setAttribute('aria-label', 'Verwijder foto ' + (i + 1));
+    weg.onclick = () => { fotos.splice(i, 1); toonFotos(); };
+    div.append(img, weg); return div;
+  }));
+  $('fotoknop').disabled = fotos.length >= 2;
+  $('fotoknop').textContent = fotos.length >= 2 ? '2 foto\'s toegevoegd' : fotos.length ? 'Tweede foto maken' : 'Foto maken';
+}
+$('fotoknop').onclick = () => $('camera').click();
+$('camera').onchange = async e => {
+  const bestand = e.target.files[0];
+  e.target.value = '';
+  if (!bestand || fotos.length >= 2) return;
+  try {
+    const beeld = await createImageBitmap(bestand), schaal = Math.min(1, 1280 / Math.max(beeld.width, beeld.height));
+    const doek = document.createElement('canvas');
+    doek.width = Math.round(beeld.width * schaal); doek.height = Math.round(beeld.height * schaal);
+    doek.getContext('2d').drawImage(beeld, 0, 0, doek.width, doek.height);
+    fotos.push(doek.toDataURL('image/jpeg', 0.8)); toonFotos(); meld('');
+  } catch { meld('Deze foto kon niet worden gelezen. Probeer het opnieuw.', 'fout'); }
+};
+
 // Alleen velden invullen die je niet zelf hebt aangepast.
 const VELDEN = ['klant','straat','telefoon','email','postcode','huisnummer','plaats','werk','uren','bedrag'];
 VELDEN.forEach(v => $(v).addEventListener('input', () => { zelf.add(v); reken(); }));
@@ -218,7 +250,7 @@ $('bon').onsubmit = async e => {
   $('verstuur').disabled = true; meld('Werkbon wordt gemaakt…');
   try {
     const res = await api({actie:'bon', id:bonId, ...Object.fromEntries(VELDEN.map(v => [v, $(v).value.trim()])),
-      klein:$('klein').checked, handtekening:$('handtekening').checked, regels:regels.filter(r => r.naam).map(r => ({id:r.id, naam:r.naam, aantal:num(r.aantal), prijs:num(r.prijs)}))});
+      klein:$('klein').checked, fotos:fotos.map(f => f.split(',')[1]), handtekening:$('handtekening').checked, regels:regels.filter(r => r.naam).map(r => ({id:r.id, naam:r.naam, aantal:num(r.aantal), prijs:num(r.prijs)}))});
     meld(`Opgeslagen als ${res.nummer}. ${res.waarschuwing || ''} `, 'goed');
     if (/^https:\/\/drive\.google\.com\//.test(res.pdf||'')) {
       const a = document.createElement('a'); a.href = res.pdf; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open PDF';
@@ -254,6 +286,11 @@ function toonDemobon() {
   bon.replaceChildren(kop, el('h3', 'Klant'), el('p', [$('klant').value, adres, $('telefoon').value].filter(Boolean).join('\n')),
     el('h3', 'Werkzaamheden'), el('p', $('werk').value), el('h3', 'Specificatie (excl. btw)'), tabel, el('h3', 'Totaal'), t2);
   if ($('handtekening').checked) bon.append(el('p', '\n\nHandtekening klant: ______________________'));
+  if (fotos.length) {
+    const rij = el('div'); rij.className = 'fotorij';
+    rij.append(...fotos.map(src => { const img = el('img'); img.src = src; img.alt = 'Foto bij de werkbon'; return img; }));
+    bon.append(el('h3', 'Eigen archief (niet voor de klant)'), rij);
+  }
   bon.hidden = false; meld(''); bon.scrollIntoView({behavior:'smooth'});
 }
 
