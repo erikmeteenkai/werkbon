@@ -77,6 +77,7 @@ summary{cursor:pointer;font-weight:700}
     <div id="regels"></div>
     <button type="button" id="erbij">Onderdeel toevoegen</button>
     <label class="check"><input type="checkbox" id="klein"> Klein materiaal (pakkingen, schroeven, moeren)</label>
+    <label class="check"><input type="checkbox" id="handtekening"> Handtekeningregel voor de klant op de bon</label>
     <label for="bedrag">Afgesproken totaal incl. btw (leeg = berekenen)</label><input id="bedrag" inputmode="decimal">
     <h2>Berekening</h2>
     <table><tbody id="som"></tbody></table>
@@ -92,7 +93,7 @@ summary{cursor:pointer;font-weight:700}
     <p class="hint">Uurtarief, voorrijkosten en btw pas je aan in de spreadsheet. Spraakherkenning loopt via de dienst van je browser (bij Chrome is dat Google).</p>
   </details>
 </main>
-<script src="parser.js?v=8"></script>
+<script src="parser.js?v=9"></script>
 <script src="config.js?v=6"></script>
 <script src="common.js?v=6"></script>
 <script>
@@ -217,7 +218,7 @@ $('bon').onsubmit = async e => {
   $('verstuur').disabled = true; meld('Werkbon wordt gemaakt…');
   try {
     const res = await api({actie:'bon', id:bonId, ...Object.fromEntries(VELDEN.map(v => [v, $(v).value.trim()])),
-      klein:$('klein').checked, regels:regels.filter(r => r.naam).map(r => ({id:r.id, naam:r.naam, aantal:num(r.aantal), prijs:num(r.prijs)}))});
+      klein:$('klein').checked, handtekening:$('handtekening').checked, regels:regels.filter(r => r.naam).map(r => ({id:r.id, naam:r.naam, aantal:num(r.aantal), prijs:num(r.prijs)}))});
     meld(`Opgeslagen als ${res.nummer}. ${res.waarschuwing || ''} `, 'goed');
     if (/^https:\/\/drive\.google\.com\//.test(res.pdf||'')) {
       const a = document.createElement('a'); a.href = res.pdf; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open PDF';
@@ -252,6 +253,7 @@ function toonDemobon() {
   const t2 = document.createElement('table'); t2.append(totaal);
   bon.replaceChildren(kop, el('h3', 'Klant'), el('p', [$('klant').value, adres, $('telefoon').value].filter(Boolean).join('\n')),
     el('h3', 'Werkzaamheden'), el('p', $('werk').value), el('h3', 'Specificatie (excl. btw)'), tabel, el('h3', 'Totaal'), t2);
+  if ($('handtekening').checked) bon.append(el('p', '\n\nHandtekening klant: ______________________'));
   bon.hidden = false; meld(''); bon.scrollIntoView({behavior:'smooth'});
 }
 
