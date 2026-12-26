@@ -31,7 +31,14 @@ h2{font-size:19px;margin:22px 0 6px}
 .regel{display:grid;grid-template-columns:64px 1fr 42px;gap:6px;margin-bottom:12px}.regel .naam{grid-column:1/-1;width:100%}
 .regel select{min-width:0;border:2px solid var(--line);border-radius:10px;background:var(--card);font:inherit}.regel select.open{border:3px solid #b3261e;background:#fdecea;color:#b3261e;font-weight:700;padding:8px}
 .kies{grid-column:1/-1;margin:0;color:#b3261e;font-weight:700;font-size:15px}
-#demobon{background:var(--card);border-radius:10px;padding:16px;margin:12px 0;border-top:6px solid var(--orange)}
+#demobon{position:fixed;inset:0;z-index:10;overflow:auto;background:#52606d;padding:0 10px 24px}
+#demobon[hidden]{display:none}
+.balk{position:sticky;top:0;display:flex;gap:8px;padding:10px 0;background:#52606d}
+.balk button,.balk a{flex:1;background:#fff;border:0;border-radius:10px;padding:10px;text-align:center;font-weight:700;color:var(--ink);text-decoration:none}
+.blad{max-width:600px;min-height:130vw;margin:0 auto;background:#fff;padding:20px;border-top:6px solid var(--orange);box-shadow:0 4px 18px #0006}
+@media(min-width:620px){.blad{min-height:840px}}
+@media print{body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}body>header,main>:not(#demobon),.balk{display:none!important}
+#demobon{position:static;background:none;padding:0;overflow:visible}.blad{box-shadow:none;min-height:0;max-width:none}}
 #demobon header{background:none;color:var(--ink);border:0;padding:0 0 10px}
 #demobon h3{margin:12px 0 4px;font-size:13px;color:var(--orange);text-transform:uppercase}
 #demobon p{margin:0;white-space:pre-line}#demobon table td{padding:4px 0}#demobon td+td{padding-left:10px}
@@ -60,19 +67,19 @@ summary{cursor:pointer;font-weight:700}
   <p class="hint" id="hint">Zeg bijvoorbeeld: “Twee uur bezig geweest bij familie Jansen, Dorpsstraat 1, postcode 1234 AA Amersfoort. Rubberen pakking van de kraan vervangen en lekkage opgelost.”</p>
   <label for="tekst">Wat je zei</label>
   <textarea id="tekst" rows="4" placeholder="Of typ hier, of gebruik de microfoon op je toetsenbord"></textarea>
-  <form id="bon">
-    <label for="klant">Klant</label><input id="klant" required>
+  <div id="bon">
+    <label for="klant">Klant</label><input id="klant" autocomplete="one-time-code">
     <div class="two">
-      <div><label for="straat">Straat</label><input id="straat"></div>
-      <div><label for="huisnummer">Huisnummer</label><input id="huisnummer"></div>
+      <div><label for="straat">Straat</label><input id="straat" autocomplete="one-time-code"></div>
+      <div><label for="huisnummer">Huisnummer</label><input id="huisnummer" autocomplete="one-time-code"></div>
     </div>
     <div class="two">
-      <div><label for="postcode">Postcode</label><input id="postcode"></div>
-      <div><label for="plaats">Plaats</label><input id="plaats"></div>
+      <div><label for="postcode">Postcode</label><input id="postcode" autocomplete="one-time-code"></div>
+      <div><label for="plaats">Plaats</label><input id="plaats" autocomplete="one-time-code"></div>
     </div>
-    <label for="telefoon">Telefoon (mag leeg)</label><input id="telefoon" type="tel">
-    <label for="email">E-mail (mag leeg)</label><input id="email" type="email">
-    <label for="werk">Werkzaamheden (dit leest de klant)</label><textarea id="werk" rows="5" required></textarea>
+    <label for="telefoon">Telefoon (mag leeg)</label><input id="telefoon" autocomplete="one-time-code" type="text" inputmode="tel">
+    <label for="email">E-mail (mag leeg)</label><input id="email" autocomplete="one-time-code" type="text" inputmode="email">
+    <label for="werk">Werkzaamheden (dit leest de klant)</label><textarea id="werk" rows="5"></textarea>
     <label for="uren">Uren</label><input id="uren" inputmode="decimal">
     <h2>Onderdelen</h2>
     <div class="regel kopje"><span>Aantal</span><span>Prijs excl. btw per stuk</span><span></span></div>
@@ -88,8 +95,8 @@ summary{cursor:pointer;font-weight:700}
     <h2>Berekening</h2>
     <table><tbody id="som"></tbody></table>
     <p class="melding" id="intern" role="status"></p>
-    <button class="donker" id="verstuur" type="submit">Gecontroleerd, verstuur</button>
-  </form>
+    <button class="donker" id="verstuur" type="button">Gecontroleerd, verstuur</button>
+  </div>
   <p class="melding" id="melding" role="status"></p>
   <div id="demobon" hidden></div>
   <button id="nieuw" type="button">Nieuwe werkbon</button>
@@ -239,22 +246,29 @@ $('tekst').addEventListener('input', verdeel);
 
 microfoon($('mic'), $('tekst'), verdeel);
 
-$('bon').onsubmit = async e => {
-  e.preventDefault(); stop();
+// Bewust geen <form>: dan biedt de browser niet aan om naam en adres te bewaren.
+$('verstuur').onclick = async () => {
+  stop();
+  if (!$('klant').value.trim()) return meld('Vul de naam van de klant in.', 'fout');
+  if (!$('werk').value.trim()) return meld('Vul de werkzaamheden in.', 'fout');
   const zonderType = regels.find(r => r.keuzes && !r.id);
   if (zonderType) return meld('Kies eerst het type ' + zonderType.naam + '.', 'fout');
   const zonderPrijs = regels.find(r => r.naam && r.prijs === '');
   if (zonderPrijs) return meld('Vul een prijs in bij "' + zonderPrijs.naam + '".', 'fout');
-  if (demo()) return toonDemobon();
+  if (demo()) return toonBon();
   if (!$('uren').value.trim()) return meld('Vul de uren in (0 als je geen arbeid rekent).', 'fout');
   $('verstuur').disabled = true; meld('Werkbon wordt gemaakt…');
   try {
     const res = await api({actie:'bon', id:bonId, ...Object.fromEntries(VELDEN.map(v => [v, $(v).value.trim()])),
       klein:$('klein').checked, fotos:fotos.map(f => f.split(',')[1]), handtekening:$('handtekening').checked, regels:regels.filter(r => r.naam).map(r => ({id:r.id, naam:r.naam, aantal:num(r.aantal), prijs:num(r.prijs)}))});
+    toonBon(res.nummer);
     meld(`Opgeslagen als ${res.nummer}. ${res.waarschuwing || ''} `, 'goed');
     if (/^https:\/\/drive\.google\.com\//.test(res.pdf||'')) {
       const a = document.createElement('a'); a.href = res.pdf; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open PDF';
       $('melding').append(a);
+      $('demobon').querySelector('.balk').append(a.cloneNode(true));
+      // De echte PDF meteen laten zien; met "terug" kom je weer in de app.
+      setTimeout(() => location.assign(res.pdf), 600);
     }
     return; // knop blijft uit tot "Nieuwe werkbon"
   } catch (err) {
@@ -266,11 +280,11 @@ $('bon').onsubmit = async e => {
 // Zonder sleutel: de bon alleen op het scherm, er wordt niets opgeslagen.
 const demo = () => !SCRIPT_URL || !store('werkbon-sleutel');
 function knop() { $('verstuur').textContent = demo() ? 'Toon de werkbon (demo)' : 'Gecontroleerd, verstuur'; }
-function toonDemobon() {
+function toonBon(nummer) {
   const el = (soort, tekst) => { const x = document.createElement(soort); x.textContent = tekst || ''; return x; };
   const bon = $('demobon');
   const kop = document.createElement('header'), logo = el('img'), naam = el('div');
-  logo.src = 'icon-192.png'; logo.alt = ''; naam.append(el('b', 'Erik met een K'), el('span', 'Werkbon (demo) · ' + new Date().toLocaleDateString('nl-NL')));
+  logo.src = 'icon-192.png'; logo.alt = ''; naam.append(el('b', 'Erik met een K'), el('span', (nummer ? 'Werkbon ' + nummer : 'Werkbon (demo)') + ' · ' + new Date().toLocaleDateString('nl-NL')));
   kop.append(logo, naam);
   const adres = [[$('straat').value, $('huisnummer').value].filter(Boolean).join(' '), [$('postcode').value, $('plaats').value].filter(Boolean).join(' ')].filter(Boolean).join(', ');
   const posten = [
@@ -283,15 +297,23 @@ function toonDemobon() {
   const totaal = $('som').cloneNode(true); totaal.removeAttribute('id');
   [...totaal.rows].slice(0, 3).forEach(r => r.remove());
   const t2 = document.createElement('table'); t2.append(totaal);
-  bon.replaceChildren(kop, el('h3', 'Klant'), el('p', [$('klant').value, adres, $('telefoon').value].filter(Boolean).join('\n')),
+  const blad = el('div'); blad.className = 'blad';
+  blad.append(kop, el('h3', 'Klant'), el('p', [$('klant').value, adres, $('telefoon').value].filter(Boolean).join('\n')),
     el('h3', 'Werkzaamheden'), el('p', $('werk').value), el('h3', 'Specificatie (excl. btw)'), tabel, el('h3', 'Totaal'), t2);
-  if ($('handtekening').checked) bon.append(el('p', '\n\nHandtekening klant: ______________________'));
+  if ($('handtekening').checked) blad.append(el('p', '\n\nHandtekening klant: ______________________'));
   if (fotos.length) {
     const rij = el('div'); rij.className = 'fotorij';
     rij.append(...fotos.map(src => { const img = el('img'); img.src = src; img.alt = 'Foto bij de werkbon'; return img; }));
-    bon.append(el('h3', 'Eigen archief (niet voor de klant)'), rij);
+    blad.append(el('h3', 'Eigen archief (niet voor de klant)'), rij);
   }
-  bon.hidden = false; meld(''); bon.scrollIntoView({behavior:'smooth'});
+  const balk = el('div'); balk.className = 'balk';
+  const dicht = el('button', 'Sluiten'), bewaar = el('button', 'Opslaan als PDF');
+  dicht.type = bewaar.type = 'button';
+  dicht.onclick = () => { bon.hidden = true; document.body.style.overflow = ''; };
+  bewaar.onclick = () => window.print();
+  balk.append(dicht, ...(nummer ? [] : [bewaar]));
+  bon.replaceChildren(balk, blad);
+  bon.hidden = false; bon.scrollTop = 0; document.body.style.overflow = 'hidden'; meld('');
 }
 
 $('nieuw').onclick = () => { stop(); location.reload(); };
