@@ -173,7 +173,8 @@
     // Alleen "geplaatst" schrijven als dat ook gezegd is.
     if (/(?<![\p{L}])(vervangen|vernieuwd|geplaatst|gemonteerd|ge[iï]nstalleerd|nieuwe)(?![\p{L}])/u.test(t)) lijst.filter(open).forEach(r => zinnen.push((num(r.aantal) > 1 ? nl(num(r.aantal)) + ' nieuwe keukenkranen' : 'Eén nieuwe keukenkraan') + ' geplaatst.'));
     if (delen.length) zinnen.push('Geplaatst: ' + delen.join(', ').replace(/, ([^,]*)$/, ' en $1') + '.');
-    if (/(?<![\p{L}])(rubber(tje)?s?|pakking(en)?|afdichting)(?![\p{L}])/u.test(t)) zinnen.push('Rubber/afdichting meegenomen als klein materiaal.');
+    if (/(?<![\p{L}])(rubberen|rubber(tje)?s?|pakking(en)?|afdichting(sring)?)(?![\p{L}])/u.test(t))
+      zinnen.push(/(?<![\p{L}])(vervangen|vernieuwd)(?![\p{L}])/u.test(t) ? 'Rubberen pakking vervangen.' : 'Rubberen pakking meegenomen als klein materiaal.');
     return zinnen.join('\n');
   }
 

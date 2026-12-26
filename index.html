@@ -55,7 +55,7 @@ summary{cursor:pointer;font-weight:700}
 <main>
   <button class="mic" id="mic" type="button">Spreek werkbon in</button>
   <p class="melding" id="micstatus" role="status"></p>
-  <p class="hint" id="hint">Zeg bijvoorbeeld: “Twee uur bezig geweest bij familie Jansen, Dorpsstraat 1, postcode 1234 AA. Keukenkraan vervangen, rubbertje en lekkage opgelost.”</p>
+  <p class="hint" id="hint">Zeg bijvoorbeeld: “Twee uur bezig geweest bij familie Jansen, Dorpsstraat 1, postcode 1234 AA. Rubberen pakking van de kraan vervangen en lekkage opgelost.”</p>
   <label for="tekst">Wat je zei</label>
   <textarea id="tekst" rows="4" placeholder="Of typ hier, of gebruik de microfoon op je toetsenbord"></textarea>
   <form id="bon">
@@ -73,7 +73,7 @@ summary{cursor:pointer;font-weight:700}
     <div class="regel kopje"><span>Aantal</span><span>Prijs excl. btw per stuk</span><span></span></div>
     <div id="regels"></div>
     <button type="button" id="erbij">Onderdeel toevoegen</button>
-    <label class="check"><input type="checkbox" id="klein"> Klein materiaal (rubbertjes, schroeven, moeren)</label>
+    <label class="check"><input type="checkbox" id="klein"> Klein materiaal (pakkingen, schroeven, moeren)</label>
     <label for="bedrag">Afgesproken totaal incl. btw (leeg = berekenen)</label><input id="bedrag" inputmode="decimal">
     <h2>Berekening</h2>
     <table><tbody id="som"></tbody></table>
@@ -89,7 +89,7 @@ summary{cursor:pointer;font-weight:700}
     <p class="hint">Uurtarief, voorrijkosten en btw pas je aan in de spreadsheet. Spraakherkenning loopt via de dienst van je browser (bij Chrome is dat Google).</p>
   </details>
 </main>
-<script src="parser.js?v=6"></script>
+<script src="parser.js?v=7"></script>
 <script src="config.js?v=6"></script>
 <script src="common.js?v=6"></script>
 <script>
