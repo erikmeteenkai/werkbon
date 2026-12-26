@@ -113,11 +113,11 @@
       if (w.includes('oude') || w.includes('oud')) continue;
       // "rubber van de kraan" is geen nieuwe kraan.
       if (/(rubber\w*|ringetje|pakking|mousseur|afdichting) (van|aan|in|op) (de |een )?(keuken)?kraan/.test(zin)) continue;
-      // Alleen "kraan" telt als erbij staat dat hij vervangen of geplaatst is.
-      const nieuw = w.includes('kraan') && w.some(x => ['vervangen', 'geplaatst', 'gemonteerd', 'geinstalleerd', 'nieuwe'].includes(x));
+      // Elke genoemde kraan krijgt meteen een regel; weg kan met het kruisje.
+      const los = w.includes('kraan');
       const raak = [...new Set(w.filter(x => bekend.has(x)))];
       const algemeen = w.some(x => ALGEMEEN.includes(x) && x !== 'kraan');
-      if (!algemeen && !nieuw && !raak.some(x => trigger.has(x))) continue;
+      if (!algemeen && !los && !raak.some(x => trigger.has(x))) continue;
       let i = w.findIndex(x => bekend.has(x) || ALGEMEEN.includes(x));
       while (i > 0 && (bekend.has(w[i - 1]) || ALGEMEEN.includes(w[i - 1]))) i--;
       const aantal = i > 0 && new RegExp('^' + G + '$').test(w[i - 1]) ? num(w[i - 1]) : 1;
@@ -143,7 +143,7 @@
   }
 
   // Zakelijke omschrijving voor de klant. Neemt nooit spreektaal over: alleen wat herkend is.
-  const DINGEN = 'kraan|sifon|afvoer|leiding|toilet|wasbak|gootsteen|boiler|cv-ketel|ketel|radiator|thermostaat|douche|warmtepomp|stopkraan|vaatwasser|dakgoot';
+  const DINGEN = 'keukenkraan|kraan|sifon|afvoer|leiding|toilet|wasbak|gootsteen|boiler|cv-ketel|ketel|radiator|thermostaat|douche|warmtepomp|stopkraan|vaatwasser|dakgoot';
   const ACTIES = 'vervangen|gerepareerd|hersteld|ontstopt|bijgevuld|ontlucht|afgesteld|schoongemaakt|gecontroleerd|aangesloten';
   function samenvatting(tekst, regels) {
     const t = verbeter(tekst).toLowerCase();
@@ -166,11 +166,12 @@
     for (const stuk of t.split(/[.;!?]| en | maar /)) {
       const actie = stuk.match(re('(?<![\\p{L}])(' + ACTIES + ')(?![\\p{L}])'));
       const ding = stuk.match(re('(?<![\\p{L}-])(' + DINGEN + ')(?![\\p{L}])'));
-      if (actie && ding && !lijst.some(r => r.naam.toLowerCase().includes(ding[1]))) gedaan.add(hoofd(ding[1]) + ' ' + actie[1] + '.');
+      if (actie && ding && !/(rubber\w*|ringetje|pakking|mousseur|afdichting) (van|aan|in|op) /.test(stuk) && !(actie[1] === 'vervangen' && /kraan/.test(ding[1]) && lijst.some(open)) && !lijst.filter(r => !open(r)).some(r => r.naam.toLowerCase().includes(ding[1]))) gedaan.add(hoofd(ding[1]) + ' ' + actie[1] + '.');
     }
     zinnen.push(...gedaan);
     // Type nog niet gekozen: wel vertellen dat er een nieuwe komt.
-    lijst.filter(open).forEach(r => zinnen.push((num(r.aantal) > 1 ? nl(num(r.aantal)) + ' nieuwe keukenkranen' : 'Eén nieuwe keukenkraan') + ' geplaatst.'));
+    // Alleen "geplaatst" schrijven als dat ook gezegd is.
+    if (/(?<![\p{L}])(vervangen|vernieuwd|geplaatst|gemonteerd|ge[iï]nstalleerd|nieuwe)(?![\p{L}])/u.test(t)) lijst.filter(open).forEach(r => zinnen.push((num(r.aantal) > 1 ? nl(num(r.aantal)) + ' nieuwe keukenkranen' : 'Eén nieuwe keukenkraan') + ' geplaatst.'));
     if (delen.length) zinnen.push('Geplaatst: ' + delen.join(', ').replace(/, ([^,]*)$/, ' en $1') + '.');
     if (/(?<![\p{L}])(rubber(tje)?s?|pakking(en)?|afdichting)(?![\p{L}])/u.test(t)) zinnen.push('Rubber/afdichting meegenomen als klein materiaal.');
     return zinnen.join('\n');

@@ -89,9 +89,9 @@ summary{cursor:pointer;font-weight:700}
     <p class="hint">Uurtarief, voorrijkosten en btw pas je aan in de spreadsheet. Spraakherkenning loopt via de dienst van je browser (bij Chrome is dat Google).</p>
   </details>
 </main>
-<script src="parser.js"></script>
-<script src="config.js"></script>
-<script src="common.js"></script>
+<script src="parser.js?v=6"></script>
+<script src="config.js?v=6"></script>
+<script src="common.js?v=6"></script>
 <script>
 const euro = n => '€ ' + n.toFixed(2).replace('.', ',');
 const bonId = String(Date.now()) + Math.random().toString(36).slice(2);
@@ -181,7 +181,7 @@ function toonRegels() {
     weg.onclick = () => { regels.splice(i, 1); zelf.add('regels'); toonRegels(); omschrijf(); reken(); };
     naam.classList.add('naam');
     div.append(naam, veld('aantal', 'Aantal'), veld('prijs', 'Prijs excl. btw'), weg);
-    if (r.keuzes && !r.id) { const p = document.createElement('p'); p.className = 'kies'; p.textContent = '▲ Kies welke ' + r.naam + ' het is'; div.append(p); }
+    if (r.keuzes && !r.id) { const p = document.createElement('p'); p.className = 'kies'; p.textContent = '▲ Kies welke ' + r.naam + ' het is, of haal de regel weg met ✕'; div.append(p); }
     return div;
   }));
 }

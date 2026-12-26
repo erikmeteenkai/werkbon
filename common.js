@@ -18,7 +18,7 @@ const FOUT = {
   "service-not-allowed":"Spraakherkenning staat uit op dit apparaat. Gebruik de microfoon op je toetsenbord.",
   "audio-capture":"Er is geen microfoon gevonden. Sluit er een aan of kies de juiste in je browserinstellingen.",
   "network":"De spraakdienst is niet bereikbaar in deze browser. Gebruik gewone Chrome of Edge, of typ.",
-  "no-speech":"Ik hoorde niets. Controleer of de juiste microfoon gekozen is en probeer opnieuw.",
+  "no-speech":"Ik hoorde niets. Tik nog eens op de knop en begin meteen te praten, dicht bij de telefoon.",
   "language-not-supported":"Nederlands wordt hier niet ondersteund. Gebruik de microfoon op je toetsenbord.",
 };
 function microfoon(knop, vak, na) {
