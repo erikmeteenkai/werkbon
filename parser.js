@@ -24,6 +24,14 @@
   const TELEFOON = /(?:(?:telefoon(?:nummer)?|mobiel(?:e nummer)?)(?: is)?[: ]+)?(?<![\d\p{L}])((?:\+31|0031|0)(?:[ -]?\d){9})(?!\d)/iu;
   const MAIL = /(?:(?<![\\p{L}])(?:e-?)?mail(?:adres)?(?: is)?[: ]+([\p{L}\d._-]+(?: [\p{L}\d._-]+){0,4}?)|(?<![\p{L}\d])([\p{L}\d._+-]+(?: punt [\p{L}\d_-]+)*))(?:@| apenstaartje | apenstaart | at )([\p{L}\d-]+(?:(?:\.| punt )[\p{L}\d-]+)+)/iu;
   const STRAAT = /(?:(?:[Aa]an|[Ii]n|[Oo]p) (?:de |het )?)?(?:(?:[Ss]traat(?:naam)?|[Aa]dres)[: ]+)?(?<![\p{L}])(?!(?:Onderweg|Omweg|Uitweg)(?![\p{L}]))((?:(?:Van|De|Den|Het|Prins|Prinses|Koning|Koningin|Sint|Burgemeester|Jan|Oude|Nieuwe|Lange|Korte) (?:(?:der|den|de|van) )?)?[A-Z][\p{L}'-]*(?:straat|laan|weg|plein|gracht|kade|dijk|hof|dreef|singel|steeg|markt|plantsoen|dam))(?![\p{L}])(?: (?:(?:huis)?nummer )?(\d+[a-z]?)(?![\p{L}\d])(?! (?:uur|uren|x )))?/u;
+  // Plaatsnaam: na "woonplaats", direct na de postcode, of na "in"/"te" met een hoofdletter.
+  const PLAATSNAAM = "(?!(?:Rubberen|Rubber|Keukenkraan|Kraan|Lekkage|Verstopping|Ik|Er|Ze|Hij|We|Twee|Drie|Een|Uur|Quooker|Grohe|Hansgrohe|Verband|De |Het |Januari|Februari|Maart|April|Mei|Juni|Juli|Augustus|September|Oktober|November|December)(?![\\p{L}-]))"
+    + "(?:(?:Den|Sint|Nieuw|Oud) )?(?:'s-)?[A-Z][\\p{L}'-]+(?: (?:aan|op) (?:den |de |het )?[A-Z][\\p{L}'-]+| aan [Zz]ee)?";
+  const PLAATS = [
+    re('(?<![\\p{L}])(?:[Ww]oonplaats|[Pp]laatsnaam|[Pp]laats)(?: is)?[: ]+(' + PLAATSNAAM + ')', 'u'),
+    re('(?<=[1-9]\\d{3} ?[A-Za-z]{2}),? (?:(?:in|te) )?(' + PLAATSNAAM + ')', 'u'),
+    re('(?<![\\p{L}])(?:[Ii]n|[Tt]e) (' + PLAATSNAAM + ')', 'u'),
+  ];
   const mailDeel = s => s.replace(/ punt /gi, '.').replace(/ streepje /gi, '-').replace(/ /g, '').toLowerCase();
 
   // Maakt van gesproken zinnen een korte, nette omschrijving. Vaste regels, dus niet elke zin wordt herschreven.
@@ -50,7 +58,7 @@
 
   function ontleed(tekst) {
     let rest = verbeter(tekst).replace(/\s+/g, ' ').trim();
-    const uit = {klant:'', straat:'', telefoon:'', email:'', postcode:'', huisnummer:'', werk:'', materialen:'', uren:'', bedrag:''};
+    const uit = {klant:'', straat:'', telefoon:'', email:'', postcode:'', huisnummer:'', plaats:'', werk:'', materialen:'', uren:'', bedrag:''};
     const pak = (naam, waarde) => {
       const m = rest.match(PATROON[naam]);
       if (m) { uit[naam] = waarde(m); rest = rest.replace(m[0], ' '); }
@@ -61,9 +69,13 @@
     };
     haal(MAIL, m => { uit.email = mailDeel(m[1] || m[2]) + '@' + mailDeel(m[3]); });
     haal(TELEFOON, m => { uit.telefoon = m[1].replace(/[ -]/g, ''); });
+    const zoekPlaats = patroon => haal(patroon, m => { uit.plaats = m[1]; });
+    zoekPlaats(PLAATS[0]);
+    if (!uit.plaats) zoekPlaats(PLAATS[1]);
     pak('postcode', m => m[1] + ' ' + m[2].toUpperCase());
     pak('huisnummer', m => m[1].replace(' ', ''));
     haal(STRAAT, m => { uit.straat = m[1]; if (m[2] && !uit.huisnummer) uit.huisnummer = m[2]; });
+    if (!uit.plaats) zoekPlaats(PLAATS[2]);
     rest = rest.replace(/(?:aantal )?uren[:]? (?=\d|een|twee|drie|vier|vijf|zes|anderhalf)([\p{L}\d,.]+)/iu, '$1 uur');
     pak('uren', m => nl(num(m[1])));
     // "er is een bedrag afgesproken van 2500"

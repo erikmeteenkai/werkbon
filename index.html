@@ -55,7 +55,7 @@ summary{cursor:pointer;font-weight:700}
 <main>
   <button class="mic" id="mic" type="button">Spreek werkbon in</button>
   <p class="melding" id="micstatus" role="status"></p>
-  <p class="hint" id="hint">Zeg bijvoorbeeld: “Twee uur bezig geweest bij familie Jansen, Dorpsstraat 1, postcode 1234 AA. Rubberen pakking van de kraan vervangen en lekkage opgelost.”</p>
+  <p class="hint" id="hint">Zeg bijvoorbeeld: “Twee uur bezig geweest bij familie Jansen, Dorpsstraat 1, postcode 1234 AA Amersfoort. Rubberen pakking van de kraan vervangen en lekkage opgelost.”</p>
   <label for="tekst">Wat je zei</label>
   <textarea id="tekst" rows="4" placeholder="Of typ hier, of gebruik de microfoon op je toetsenbord"></textarea>
   <form id="bon">
@@ -64,7 +64,10 @@ summary{cursor:pointer;font-weight:700}
       <div><label for="straat">Straat</label><input id="straat"></div>
       <div><label for="huisnummer">Huisnummer</label><input id="huisnummer"></div>
     </div>
-    <label for="postcode">Postcode</label><input id="postcode">
+    <div class="two">
+      <div><label for="postcode">Postcode</label><input id="postcode"></div>
+      <div><label for="plaats">Plaats</label><input id="plaats"></div>
+    </div>
     <label for="telefoon">Telefoon (mag leeg)</label><input id="telefoon" type="tel">
     <label for="email">E-mail (mag leeg)</label><input id="email" type="email">
     <label for="werk">Werkzaamheden (dit leest de klant)</label><textarea id="werk" rows="5" required></textarea>
@@ -89,7 +92,7 @@ summary{cursor:pointer;font-weight:700}
     <p class="hint">Uurtarief, voorrijkosten en btw pas je aan in de spreadsheet. Spraakherkenning loopt via de dienst van je browser (bij Chrome is dat Google).</p>
   </details>
 </main>
-<script src="parser.js?v=7"></script>
+<script src="parser.js?v=8"></script>
 <script src="config.js?v=6"></script>
 <script src="common.js?v=6"></script>
 <script>
@@ -187,7 +190,7 @@ function toonRegels() {
 }
 
 // Alleen velden invullen die je niet zelf hebt aangepast.
-const VELDEN = ['klant','straat','telefoon','email','postcode','huisnummer','werk','uren','bedrag'];
+const VELDEN = ['klant','straat','telefoon','email','postcode','huisnummer','plaats','werk','uren','bedrag'];
 VELDEN.forEach(v => $(v).addEventListener('input', () => { zelf.add(v); reken(); }));
 $('klein').onchange = () => { zelf.add('klein'); reken(); };
 $('erbij').onclick = () => { regels.push({id:'', naam:'', aantal:1, prijs:''}); zelf.add('regels'); toonRegels(); };
@@ -236,7 +239,7 @@ function toonDemobon() {
   const kop = document.createElement('header'), logo = el('img'), naam = el('div');
   logo.src = 'icon-192.png'; logo.alt = ''; naam.append(el('b', 'Erik met een K'), el('span', 'Werkbon (demo) · ' + new Date().toLocaleDateString('nl-NL')));
   kop.append(logo, naam);
-  const adres = [[$('straat').value, $('huisnummer').value].filter(Boolean).join(' '), $('postcode').value].filter(Boolean).join(', ');
+  const adres = [[$('straat').value, $('huisnummer').value].filter(Boolean).join(' '), [$('postcode').value, $('plaats').value].filter(Boolean).join(' ')].filter(Boolean).join(', ');
   const posten = [
     ...(num($('uren').value) ? [['Arbeid (' + $('uren').value + ' uur)', num($('uren').value) * inst.uurtarief]] : []),
     ...regels.filter(r => r.naam).map(r => [nl(num(r.aantal)) + '× ' + r.naam, num(r.aantal) * num(r.prijs)]),
