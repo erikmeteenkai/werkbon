@@ -54,6 +54,9 @@
   // Wat spraakherkenning er soms van maakt.
   const verbeter = s => String(s || '').replace(/keuken ?(?:raam|kraam|graan|kraag|kraan)(?![\p{L}])/giu, 'keukenkraan').replace(/(?<![\p{L}])kraam(?![\p{L}])/giu, 'kraan');
 
+  // "de pakking van de kraan" gaat over de pakking, niet over een nieuwe kraan.
+  const ONDERDEEL_VAN = /(rubberen |rubber\w* |ringetje |pakking |mousseur |afdichting(sring)? )+(van|aan|in|op) (de |een )?(keuken)?kraan( vervangen| vernieuwd)?/gu;
+
   const MARKERS = re('(?<![\\p{L}])(klant|werkzaamheden|materialen|materiaal)(?![\\p{L}])', 'giu');
 
   function ontleed(tekst) {
@@ -121,10 +124,9 @@
     const genoemd = [];
     // "de oude kraan" telt niet: die gaat eruit.
     for (const zin of normaal(tekst).split(/[.;,!?](?!\d)| en | maar | door | voor /)) {
-      const w = zin.split(/[^a-z0-9]+/).filter(Boolean);
+      const w = zin.replace(ONDERDEEL_VAN, ' ').split(/[^a-z0-9]+/).filter(Boolean);
       if (w.includes('oude') || w.includes('oud')) continue;
       // "rubber van de kraan" is geen nieuwe kraan.
-      if (/(rubber\w*|ringetje|pakking|mousseur|afdichting) (van|aan|in|op) (de |een )?(keuken)?kraan/.test(zin)) continue;
       // Elke genoemde kraan krijgt meteen een regel; weg kan met het kruisje.
       const los = w.includes('kraan');
       const raak = [...new Set(w.filter(x => bekend.has(x)))];
@@ -162,7 +164,7 @@
     const hoofd = s => s.charAt(0).toUpperCase() + s.slice(1);
     const zinnen = [];
     const kraan = /(?<![\p{L}])(keuken)?kraan(?![\p{L}])/u.exec(t);
-    const klacht = t.match(/(?<![\p{L}])(lekkage|verstopping|storing)(?![\p{L}])/u);
+    const klacht = t.match(/(?<![\p{L}])(lekkage|verstopping|storing)(?:s|en)?(?![\p{L}])/u);
     if (klacht) {
       const genoemd = t.match(re(klacht[1] + ' (?:aan|met|van|bij|in) (?:een |de |het )?(' + DINGEN + '|keukenkraan)(?![\\p{L}])'));
       const waar = genoemd ? genoemd[1] : kraan ? kraan[0] : '';
@@ -175,15 +177,20 @@
     const delen = lijst.filter(r => !open(r)).map(r => aantal(r) + r.naam);
     // Handelingen zonder bijbehorend onderdeel, bijvoorbeeld "afvoer ontstopt".
     const gedaan = new Set();
-    for (const stuk of t.split(/[.;!?]| en | maar /)) {
+    const zonderDeel = t.replace(ONDERDEEL_VAN, ' ');
+    // Een nieuwe kraan noemen we altijd apart, ook als het model er al bij staat.
+    const isTap = r => r.keuzes || /quooker|grohe|keukenkraan/i.test(r.naam);
+    const kraanVervangen = lijst.some(isTap) && /(?<![\p{L}-])(keuken)?kraan(?![\p{L}])[^.;!?]{0,25}?(?<![\p{L}])(vervangen|vernieuwd)|(?<![\p{L}])nieuwe (keuken)?kraan/u.test(zonderDeel);
+    if (kraanVervangen) gedaan.add('Keukenkraan vervangen.');
+    for (const stuk of zonderDeel.split(/[.;!?]| en | maar /)) {
       const actie = stuk.match(re('(?<![\\p{L}])(' + ACTIES + ')(?![\\p{L}])'));
       const ding = stuk.match(re('(?<![\\p{L}-])(' + DINGEN + ')(?![\\p{L}])'));
-      if (actie && ding && !/(rubber\w*|ringetje|pakking|mousseur|afdichting) (van|aan|in|op) /.test(stuk) && !(actie[1] === 'vervangen' && /kraan/.test(ding[1]) && lijst.some(open)) && !lijst.filter(r => !open(r)).some(r => r.naam.toLowerCase().includes(ding[1]))) gedaan.add(hoofd(ding[1]) + ' ' + actie[1] + '.');
+      if (actie && ding && !(actie[1] === 'vervangen' && /kraan/.test(ding[1]) && lijst.some(isTap)) && !lijst.filter(r => !open(r)).some(r => r.naam.toLowerCase().includes(ding[1]))) gedaan.add(hoofd(ding[1]) + ' ' + actie[1] + '.');
     }
     zinnen.push(...gedaan);
     // Type nog niet gekozen: wel vertellen dat er een nieuwe komt.
     // Alleen "geplaatst" schrijven als dat ook gezegd is.
-    if (/(?<![\p{L}])(vervangen|vernieuwd|geplaatst|gemonteerd|ge[iï]nstalleerd|nieuwe)(?![\p{L}])/u.test(t)) lijst.filter(open).forEach(r => zinnen.push((num(r.aantal) > 1 ? nl(num(r.aantal)) + ' nieuwe keukenkranen' : 'Eén nieuwe keukenkraan') + ' geplaatst.'));
+    if (/(?<![\p{L}])(vervangen|vernieuwd|geplaatst|gemonteerd|ge[iï]nstalleerd|nieuwe)(?![\p{L}])/u.test(t)) lijst.filter(r => open(r) && !kraanVervangen).forEach(r => zinnen.push((num(r.aantal) > 1 ? nl(num(r.aantal)) + ' nieuwe keukenkranen' : 'Eén nieuwe keukenkraan') + ' geplaatst.'));
     if (delen.length) zinnen.push('Geplaatst: ' + delen.join(', ').replace(/, ([^,]*)$/, ' en $1') + '.');
     if (/(?<![\p{L}])(rubberen|rubber(tje)?s?|pakking(en)?|afdichting(sring)?)(?![\p{L}])/u.test(t))
       zinnen.push(/(?<![\p{L}])(vervangen|vernieuwd)(?![\p{L}])/u.test(t) ? 'Rubberen pakking vervangen.' : 'Rubberen pakking meegenomen als klein materiaal.');
